@@ -6,7 +6,7 @@ Owner: Naitik maintains setup instructions with Pradyumna (data) and Sai (models
 
 Use the [group project acceptance criteria](docs/group_requirements.md) for evidence, reviews and individual contribution records. Check the [architecture diagram](docs/architecture.md) for the planned integration.
 
-Start with [File ownership and first tasks](FILE_OWNERS.md). Each starter script explains its inputs, outputs and acceptance checks. The existing weekly-preparation pipeline and its smoke test are runnable now. The modeling, replay, database and dashboard files are implementation starters.
+Start with [File ownership and first tasks](FILE_OWNERS.md). Python starter functions have typed signatures and docstrings describing their intended behavior. Implement their bodies where they raise `NotImplementedError`. The planned test functions are marked as skipped until their owners add assertions. The weekly preparation pipeline and its smoke test are runnable now.
 
 The first project stage converts both retailers' daily data into weekly sales by store and item. Run the following commands from this directory with Docker Desktop running.
 

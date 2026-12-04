@@ -4,14 +4,16 @@ import argparse
 import re
 from pathlib import Path
 
-from pyspark.sql import SparkSession, functions as F
+from pyspark.sql import DataFrame, SparkSession, functions as F
 
 
-def csv(spark, path):
+def csv(spark: SparkSession, path: Path) -> DataFrame:
+    """Read a headered competition CSV as string columns using Spark's fail-fast mode."""
     return spark.read.options(header=True, mode="FAILFAST").csv(str(path))
 
 
-def walmart_daily(spark, folder):
+def walmart_daily(spark: SparkSession, folder: Path) -> DataFrame:
+    """Map M5 day columns to unique calendar dates and return daily store-item units."""
     sales = csv(spark, folder / "sales_train_evaluation.csv")
     days = [name for name in sales.columns if re.fullmatch(r"d_\d+", name)]
     if not days:
@@ -27,14 +29,19 @@ def walmart_daily(spark, folder):
     return long_sales.join(F.broadcast(mapping), "d").select("store_id", "item_id", "date", "units")
 
 
-def favorita_daily(spark, folder):
+def favorita_daily(spark: SparkSession, folder: Path) -> DataFrame:
+    """Select store, item, date and signed quantity from Favorita's item-level train.csv."""
     return csv(spark, folder / "train.csv").select(
         F.col("store_nbr").alias("store_id"), F.col("item_nbr").alias("item_id"),
         "date", F.col("unit_sales").alias("units")
     )
 
 
-def weekly_sales(daily, retailer):
+def weekly_sales(daily: DataFrame, retailer: str) -> DataFrame:
+    """Sum observed store-item sales in Monday–Sunday weeks within the input date bounds.
+
+    Reject an empty dataset or null required fields and preserve decimal units.
+    """
     records = daily.withColumn("date", F.to_date("date")).withColumn(
         "units", F.col("units").cast("decimal(24,6)")
     )
@@ -53,7 +60,8 @@ def weekly_sales(daily, retailer):
     ).select(F.lit(retailer).alias("retailer"), "store_id", "item_id", "week_start", "weekly_units")
 
 
-def main():
+def main() -> None:
+    """Read CLI arguments, write one retailer's weekly Parquet and close the Spark session."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("retailer", choices=["walmart", "favorita"])
     parser.add_argument("source", type=Path, help="Directory containing extracted CSVs")
