@@ -1,0 +1,6 @@
+# Owner: Naitik
+# Status: starter file; implementation pending.
+# Record the runtime dependencies once the implementation chooses them.
+# Input: Sai’s model runtime and the dashboard, Kafka and database client choices.
+# Output: Versioned Python dependency list for the application image.
+# TODO: Verify imports from a clean build and keep the PySpark version compatible with the Spark runtime.

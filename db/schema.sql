@@ -1,0 +1,6 @@
+-- Owner: Naitik
+-- Status: starter file; implementation pending.
+-- Define forecasts, run metadata and planner order records.
+-- Input: Prediction fields in docs/contracts.md and replenishment decisions.
+-- Output: PostgreSQL tables, primary keys, foreign keys and lookup indexes.
+-- TODO: Define a unique forecast key, numeric types for fractional units and a link from each planner order to its original forecast.

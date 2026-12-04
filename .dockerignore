@@ -1,0 +1,10 @@
+# Owner: Naitik. Keep runtime data, credentials and caches outside the build context.
+.git
+.env
+.env.*
+!.env.example
+data/
+models/
+results/
+report/
+**/__pycache__/

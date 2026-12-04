@@ -1,0 +1,2 @@
+retailer,store_id,item_id,target_week,forecast_origin,method,run_id,predicted_units
+walmart,CA_1,DEMO_ITEM,2020-01-13,2020-01-12,four_week_average,fixture-001,35.5

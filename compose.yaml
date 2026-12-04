@@ -1,0 +1,9 @@
+# Owner: Naitik. Coordinate the prepare service with Pradyumna.
+# TODO: Add database, Kafka, dashboard, scheduler integration and persistent volumes.
+services:
+  prepare:
+    image: apache/spark:3.5.3-python3
+    working_dir: /project
+    volumes:
+      - .:/project
+    entrypoint: ["/opt/spark/bin/spark-submit", "--master", "local[2]", "--conf", "spark.sql.shuffle.partitions=16"]

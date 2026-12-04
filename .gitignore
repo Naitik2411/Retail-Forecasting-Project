@@ -1,0 +1,27 @@
+# Owner: Naitik. Track instructions and code; ignore generated artifacts and secrets.
+data/*
+!data/README.md
+models/*
+!models/README.md
+results/*
+!results/README.md
+!results/data_quality.csv
+!results/metrics.csv
+!results/ablation.csv
+!results/replay_check.csv
+!results/inventory_comparison.csv
+!results/figures/
+results/figures/*
+!results/figures/forecast_examples.png
+!results/figures/model_comparison.png
+.env
+.env.*
+!.env.example
+*.zip
+*.7z
+*.parquet
+~$*.docx
+.pytest_cache/
+.venv/
+__pycache__/
+AGENTS.md
