@@ -1,8 +1,7 @@
 # Retail Forecasting Project
 
 Owner: Naitik maintains setup instructions with Pradyumna (data) and Sai (models).
-
-**Team handoff:** Read the [work plan](docs/Retail%20Forecasting%20Team%20Work%20Plan.docx) for the daily milestones. Teammates and their coding assistants can start with [AGENTS.md](AGENTS.md) for each person's first task and how to check it.
+.
 
 Use the [group project acceptance criteria](docs/group_requirements.md) for evidence, reviews and individual contribution records. Check the [architecture diagram](docs/architecture.md) for the planned integration.
 
