@@ -34,11 +34,18 @@ def spark() -> SparkSession:
     )
 
 
-def feature_frame(weekly_rows, coverage_rows=()) -> DataFrame:
+ACTIVITY_SCHEMA = "retailer string, store_id string, item_id string, week_start date, item_active boolean"
+
+
+def feature_frame(weekly_rows, coverage_rows=(), activity_rows=None) -> DataFrame:
     s = spark()
+    activity = None
+    if activity_rows is not None:
+        activity = s.createDataFrame(list(activity_rows), ACTIVITY_SCHEMA)
     panel = align_store_item_weeks(
         s.createDataFrame(list(weekly_rows), WEEKLY_SCHEMA),
         s.createDataFrame(list(coverage_rows), COVERAGE_SCHEMA),
+        item_activity=activity,
     )
     return build_features(panel)
 
@@ -99,6 +106,35 @@ def test_missing_week_preserves_calendar_lag() -> None:
     assert first.eligible is True
     for i in range(4, 8):
         assert out[("S1", week(i))].eligible is False
+
+
+def test_zero_fill_requires_full_coverage_and_active_item() -> None:
+    """A week with no sales row is zero only when coverage is 7 days and the item is active.
+    Every other absent week stays unknown, and omitting activity never zero-fills."""
+    # Each store has sales in weeks 0,1,2,4; week 3 has no sales row.
+    values = [10, 20, 30, 0, 50]
+    weekly = series("S1", values, skip={3}) + series("S2", values, skip={3}) + series("S3", values, skip={3})
+    coverage = [
+        ("walmart", "S1", week(3), 7),  # full coverage, active  -> zero
+        ("walmart", "S2", week(3), 7),  # full coverage, inactive -> unknown
+        ("walmart", "S3", week(3), 6),  # partial coverage, active -> unknown
+    ]
+    activity = [
+        ("walmart", "S1", "I1", week(3), True),
+        ("walmart", "S2", "I1", week(3), False),
+        ("walmart", "S3", "I1", week(3), True),
+    ]
+    out = by_key(feature_frame(weekly, coverage, activity))
+
+    zero = out[("S1", week(3))]
+    assert (zero.units_known, zero.weekly_units) == (True, 0.0)
+    for store in ("S2", "S3"):
+        gap = out[(store, week(3))]
+        assert (gap.units_known, gap.weekly_units) == (False, None), store
+
+    # Without an activity table, even full coverage does not create a zero.
+    no_activity = by_key(feature_frame(weekly, coverage))
+    assert no_activity[("S1", week(3))].units_known is False
 
 
 def test_target_sales_do_not_change_predictors() -> None:
