@@ -1,10 +1,23 @@
 {
   "_owner": "Sai",
-  "_todo": "Confirm real-data boundaries for each retailer and record run_id, feature settings and seed before training.",
+  "_todo": "Split dates were derived from each dataset's last full Monday-Sunday week (Walmart M5 ends 2016-05-22, Favorita train ends 2017-08-15). Confirm them against the min/max week_start of each retailer's weekly Parquet from prepare.py, then record run_id before training.",
+  "seed": 42,
   "horizon_weeks": 1,
   "validation_weeks": 12,
   "test_weeks": 12,
   "selection_metric": "MAE",
+  "splits": {
+    "walmart": {
+      "validation_start": "2015-12-07",
+      "test_start": "2016-02-29",
+      "last_full_week_end": "2016-05-22"
+    },
+    "favorita": {
+      "validation_start": "2017-02-27",
+      "test_start": "2017-05-22",
+      "last_full_week_end": "2017-08-13"
+    }
+  },
   "validation_ablation": {
     "lags_only": ["Lag1", "Lag2"],
     "lags_and_mean": ["Lag1", "Lag2", "Mean4"],
