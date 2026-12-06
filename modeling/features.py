@@ -24,14 +24,26 @@ def _require_unique(df: DataFrame, keys: list[str], label: str) -> None:
         raise ValueError(f"{label} has duplicate keys for {keys}")
 
 
-def align_store_item_weeks(weekly: DataFrame, store_days: DataFrame) -> DataFrame:
+def align_store_item_weeks(
+    weekly: DataFrame,
+    store_days: DataFrame,
+    item_activity: DataFrame | None = None,
+) -> DataFrame:
     """Align each active series to Mondays and use coverage evidence to distinguish zero
     sales from unknown weeks.
 
     weekly: retailer, store_id, item_id, week_start (Monday), weekly_units.
-    store_days: retailer, store_id, week_start (Monday), covered_days (0-7).
+    store_days: the weekly store_weeks table, retailer, store_id, week_start (Monday),
+    covered_days (0-7), from the data owner.
+    item_activity: weekly boolean flag keyed by retailer, store_id, item_id, week_start
+    (Monday), item_active. Each flag must be determined only from information available by
+    that week's forecast cutoff (the Sunday before a target Monday), so no flag can carry
+    target-week information into a predictor. This function cannot verify that from the
+    table alone; it is the data owner's responsibility.
     Each series runs from its first to its last observed week. A week with a weekly row is
-    known. A week without a row is zero when covered_days == 7 and unknown otherwise.
+    known. A week without a row is zero only when covered_days == 7 AND item_active is true;
+    otherwise it is unknown and never zero-filled. Unknown rows are kept, and build_features
+    excludes them from eligible rows. When item_activity is omitted, no week is zero-filled.
     Returns retailer, store_id, item_id, week_start, weekly_units (null when unknown) and
     units_known, with one row per series week.
     """
@@ -45,6 +57,10 @@ def align_store_item_weeks(weekly: DataFrame, store_days: DataFrame) -> DataFram
     )
     _require_unique(observed, KEYS + ["week_start"], "weekly")
     _require_unique(coverage, ["retailer", "store_id", "week_start"], "store_days")
+    activity = None
+    if item_activity is not None:
+        activity = item_activity.select(*KEYS, "week_start", F.col("item_active").cast("boolean"))
+        _require_unique(activity, KEYS + ["week_start"], "item_activity")
 
     span = observed.groupBy(*KEYS).agg(
         F.min("week_start").alias("first_week"), F.max("week_start").alias("last_week")
@@ -59,9 +75,15 @@ def align_store_item_weeks(weekly: DataFrame, store_days: DataFrame) -> DataFram
         grid.join(observed, KEYS + ["week_start"], "left")
         .join(coverage, ["retailer", "store_id", "week_start"], "left")
     )
-    known = F.col("observed_units").isNotNull() | (
-        F.col("covered_days") == FULL_COVERAGE_DAYS
+    if activity is not None:
+        panel = panel.join(activity, KEYS + ["week_start"], "left")
+    else:
+        panel = panel.withColumn("item_active", F.lit(None).cast("boolean"))
+    # Null-safe: missing coverage or activity never counts as evidence of zero sales.
+    zero_fill = F.coalesce(F.col("covered_days") == FULL_COVERAGE_DAYS, F.lit(False)) & F.coalesce(
+        F.col("item_active"), F.lit(False)
     )
+    known = F.col("observed_units").isNotNull() | zero_fill
     return panel.select(
         *KEYS,
         "week_start",
