@@ -50,12 +50,38 @@ def load_planner_view(
 def save_planner_decision(
     connection: Connection,
     forecast_key: Mapping[str, object],
+    *,
+    suggested_units: Decimal,
     approved_units: Decimal,
 ) -> None:
     """Persist an approved quantity against the selected forecast while retaining the
     original suggestion."""
-    raise NotImplementedError("save_planner_decision is a project starter.")
+    for units in (suggested_units, approved_units):
+        if not units.is_finite() or units < 0:
+            raise ValueError("Order quantities must be finite and nonnegative.")
 
+    query = """
+        INSERT INTO planner_orders (
+            retailer, store_id, item_id, target_week, method, run_id,
+            suggested_units, approved_units
+        )
+        VALUES (
+            %(retailer)s, %(store_id)s, %(item_id)s, %(target_week)s,
+            %(method)s, %(run_id)s, %(suggested_units)s, %(approved_units)s
+        )
+        ON CONFLICT (retailer, store_id, item_id, target_week, method, run_id)
+        DO UPDATE SET approved_units = EXCLUDED.approved_units
+    """
+
+    params = {
+        **forecast_key,
+        "suggested_units": suggested_units,
+        "approved_units": approved_units,
+    }
+
+    with connection.transaction():
+        with connection.cursor() as cursor:
+            cursor.execute(query, params)
 
 def main() -> None:
     """Render the planner workflow, including empty selections, simulated-stock labels and
