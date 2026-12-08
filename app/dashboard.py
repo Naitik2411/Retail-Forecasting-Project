@@ -101,40 +101,70 @@ def main() -> None:
         incoming = st.number_input("Units arriving by delivery", min_value=0, value=0)
         submitted = st.form_submit_button("Show forecasts")
 
+    db_settings = {
+        "host": os.environ["PGHOST"],
+        "dbname": os.environ["POSTGRES_DB"],
+        "user": os.environ["POSTGRES_USER"],
+        "password": os.environ["POSTGRES_PASSWORD"],
+    }
     if submitted:
-        with psycopg.connect(
-            host=os.environ["PGHOST"],
-            dbname=os.environ["POSTGRES_DB"],
-            user=os.environ["POSTGRES_USER"],
-            password=os.environ["POSTGRES_PASSWORD"],
-        ) as connection:
-            rows = list_forecasts(
-                connection,
-                retailer=retailer.strip(),
-                store_id=store_id.strip(),
-                item_id=item_id.strip(),
-            )
-
-        if rows:
-            st.dataframe(rows, hide_index=True)
-            latest = rows[0]  # The query returns the newest target week first.
-
-            order = suggest_order(
-                predicted_units=Decimal(str(latest["predicted_units"])),
-                on_hand=Decimal(on_hand),
-                incoming_receipts=Decimal(incoming),
-                lead_time_days=2,
-                review_period_days=7,
-                order_increment=Decimal("1"),
-            )
-
-            st.metric("Suggested order", f"{order} units")
-            st.caption(
-                f"Based on the forecast for {latest['target_week']}. "
-                "This demo assumes a two-day delivery time and whole-unit orders."
-            )
-        else:
+        series = {
+            "retailer": retailer.strip(),
+            "store_id": store_id.strip(),
+            "item_id": item_id.strip(),
+        }
+        with psycopg.connect(**db_settings) as connection:
+            rows = list_forecasts(connection, **series)
+        if not rows:
+            st.session_state.pop("selection", None)
             st.info("No forecasts found for this retailer, store, and item.")
+            return
+
+        latest = rows[0]
+        order = suggest_order(
+            predicted_units=Decimal(str(latest["predicted_units"])),
+            on_hand=Decimal(on_hand),
+            incoming_receipts=Decimal(incoming),
+            lead_time_days=2,
+            review_period_days=7,
+            order_increment=Decimal("1"),
+        )
+        st.session_state["selection"] = {
+            "rows": rows,
+            "order": order,
+            "key": {
+                **series,
+                "target_week": latest["target_week"],
+                "method": latest["method"],
+                "run_id": latest["run_id"],
+            },
+        }
+        st.session_state["approval_input"] = int(order)
+
+    selection = st.session_state.get("selection")
+    if selection is None:
+        return
+
+    key = selection["key"]
+    st.dataframe(selection["rows"], hide_index=True)
+    st.metric("Suggested order", f"{selection['order']} units")
+    st.caption(
+        f"Approving {key['item_id']} at {key['store_id']} for {key['target_week']} "
+        f"(run {key['run_id']}). This demo assumes a two-day delivery time and whole-unit orders."
+    )
+
+    with st.form("planner_approval"):
+        approved = st.number_input(
+            "Units to approve", min_value=0, step=1, key="approval_input"
+        )
+        save_clicked = st.form_submit_button("Save decision")
+
+    if save_clicked:
+        with psycopg.connect(**db_settings) as connection:
+            save_planner_decision(
+                connection, key, suggested_units=selection["order"], approved_units=Decimal(approved)
+            )
+        st.success(f"Saved the decision: {approved} units approved.")
 
 
 if __name__ == "__main__":
