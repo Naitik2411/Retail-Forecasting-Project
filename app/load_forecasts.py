@@ -6,9 +6,11 @@
 # TODO: Validate required fields and upsert within one transaction. Load the same run twice and verify counts stay constant.
 
 from __future__ import annotations
-
+import csv
 from pathlib import Path
 from typing import Iterable, Mapping, TYPE_CHECKING
+from datetime import date
+from decimal import Decimal, InvalidOperation
 
 if TYPE_CHECKING:
     from psycopg import Connection
@@ -17,14 +19,39 @@ if TYPE_CHECKING:
 def read_forecasts(source: Path) -> Iterable[Mapping[str, object]]:
     """Read the fixture CSV or scored Parquet into named forecast records while preserving
     text IDs."""
-    raise NotImplementedError("read_forecasts is a project starter.")
+    with source.open(mode="r", encoding="utf-8", newline="") as file:
+        for row in csv.DictReader(file):
+            yield row
 
 
 def validate_forecast(record: Mapping[str, object]) -> dict[str, object]:
     """Normalize dates and quantities; reject missing identifiers, invalid cutoffs,
     non-Mondays and nonfinite units."""
-    raise NotImplementedError("validate_forecast is a project starter.")
+    cleaned : dict[str, object] = {}
+    for field in ("retailer", "store_id", "item_id", "method", "run_id"):
+        value = record.get(field)
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError(f"Missing or invalid {field}")
+        cleaned[field] = value.strip()
 
+    target_week = date.fromisoformat(str(record.get("target_week")))
+    forecast_origin = date.fromisoformat(str(record.get("forecast_origin")))
+    if target_week.weekday() != 0:  # Monday is 0
+        raise ValueError("target_week must be a Monday")
+    if forecast_origin >= target_week:
+        raise ValueError("forecast_origin must be before target_week")
+    try:
+        units = Decimal(str(record.get("predicted_units")))
+    except InvalidOperation as exc:
+        raise ValueError("predicted_units must be a number") from exc
+
+    if not units.is_finite():
+        raise ValueError("predicted_units must be finite")
+
+    cleaned["target_week"] = target_week
+    cleaned["forecast_origin"] = forecast_origin
+    cleaned["predicted_units"] = units
+    return cleaned
 
 def upsert_forecasts(connection: Connection, records: Iterable[Mapping[str, object]]) -> int:
     """Validate and load a batch in one transaction using the contract key for retries.
