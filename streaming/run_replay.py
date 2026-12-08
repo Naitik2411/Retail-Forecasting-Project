@@ -72,7 +72,7 @@ def main() -> None:
                                    F.sum(F.when(F.col("match"), 0).otherwise(1)).alias("mismatches"),
                                    F.sum("replayed_units").alias("replayed_units"),
                                    F.sum("batch_units").alias("batch_units")).first()
-            passed = sent == expected_events and count == expected_events and stats.keys == expected_keys and stats.mismatches == 0
+            passed = sent == expected_events and count == expected_events and stats["keys"] == expected_keys and stats["mismatches"] == 0
             all_pass &= passed
             comparison.write.mode("errorifexists").parquet(str(base / f"comparison_attempt_{attempt}"))
             report = dict(retailer=args.retailer, store_id=args.store_id, week_start=args.week_start,
