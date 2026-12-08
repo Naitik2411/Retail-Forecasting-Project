@@ -71,6 +71,8 @@ def main() -> None:
         retailer = st.text_input("Retailer", value="walmart")
         store_id = st.text_input("Store", value="CA_1")
         item_id = st.text_input("Item", value="DEMO_ITEM")
+        on_hand = st.number_input("Simulated units in stock", min_value=0, value=12)
+        incoming = st.number_input("Units arriving by delivery", min_value=0, value=0)
         submitted = st.form_submit_button("Show forecasts")
 
     if submitted:
@@ -89,6 +91,22 @@ def main() -> None:
 
         if rows:
             st.dataframe(rows, hide_index=True)
+            latest = rows[0]  # The query returns the newest target week first.
+
+            order = suggest_order(
+                predicted_units=Decimal(str(latest["predicted_units"])),
+                on_hand=Decimal(on_hand),
+                incoming_receipts=Decimal(incoming),
+                lead_time_days=2,
+                review_period_days=7,
+                order_increment=Decimal("1"),
+            )
+
+            st.metric("Suggested order", f"{order} units")
+            st.caption(
+                f"Based on the forecast for {latest['target_week']}. "
+                "This demo assumes a two-day delivery time and whole-unit orders."
+            )
         else:
             st.info("No forecasts found for this retailer, store, and item.")
 
