@@ -7,7 +7,7 @@
 
 from __future__ import annotations
 
-from decimal import Decimal
+from decimal import Decimal, ROUND_CEILING
 from typing import Mapping, TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -25,7 +25,26 @@ def suggest_order(
 ) -> Decimal:
     """Project stock at delivery and round the nonnegative order to the item increment;
     preserve raw forecasts for scoring."""
-    raise NotImplementedError("suggest_order is a project starter.")
+    if not 0 <= lead_time_days <= review_period_days:
+        raise ValueError("Lead time must be within the planning period.")
+    if order_increment <= 0:
+        raise ValueError("Order increment must be positive.")
+    if on_hand < 0 or incoming_receipts < 0:
+        raise ValueError("Stock and incoming receipts must be nonnegative.")
+
+    zero = Decimal("0")
+    daily_demand = max(predicted_units, zero) / 7
+
+    demand_before_delivery = daily_demand * lead_time_days
+    stock_at_delivery = max(zero, on_hand + incoming_receipts - demand_before_delivery)
+
+    remaining_days = review_period_days - lead_time_days
+    units_needed = max(zero, daily_demand * remaining_days - stock_at_delivery)
+
+    increments = (units_needed / order_increment).to_integral_value(
+        rounding=ROUND_CEILING
+    )
+    return increments * order_increment
 
 
 def simulate_inventory(

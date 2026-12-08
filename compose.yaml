@@ -26,5 +26,15 @@ services:
     volumes:
       - ./tests/fixtures:/project/tests/fixtures:ro
     command: ["python", "-m", "app.load_forecasts", "tests/fixtures/forecasts.csv"]
+  dashboard:
+    build: .
+    env_file: .env
+    environment:
+      PGHOST: db
+      POSTGRES_USER: retail
+      POSTGRES_DB: retail_forecasting
+    ports:
+      - "127.0.0.1:8501:8501"
+    command: ["streamlit", "run", "app/dashboard.py", "--server.address=0.0.0.0", "--server.port=8501"]
 volumes:
   postgres_data:

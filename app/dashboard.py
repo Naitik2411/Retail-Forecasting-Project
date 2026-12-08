@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 from typing import Mapping, Sequence, TYPE_CHECKING
+from replenishment import suggest_order
 
 if TYPE_CHECKING:
     from psycopg import Connection
@@ -59,7 +60,37 @@ def save_planner_decision(
 def main() -> None:
     """Render the planner workflow, including empty selections, simulated-stock labels and
     confirmation of saved edits."""
-    raise NotImplementedError("main is a project starter.")
+    import os
+
+    import psycopg
+    import streamlit as st
+
+    st.title("Retail sales forecasts")
+
+    with st.form("forecast_lookup"):
+        retailer = st.text_input("Retailer", value="walmart")
+        store_id = st.text_input("Store", value="CA_1")
+        item_id = st.text_input("Item", value="DEMO_ITEM")
+        submitted = st.form_submit_button("Show forecasts")
+
+    if submitted:
+        with psycopg.connect(
+            host=os.environ["PGHOST"],
+            dbname=os.environ["POSTGRES_DB"],
+            user=os.environ["POSTGRES_USER"],
+            password=os.environ["POSTGRES_PASSWORD"],
+        ) as connection:
+            rows = list_forecasts(
+                connection,
+                retailer=retailer.strip(),
+                store_id=store_id.strip(),
+                item_id=item_id.strip(),
+            )
+
+        if rows:
+            st.dataframe(rows, hide_index=True)
+        else:
+            st.info("No forecasts found for this retailer, store, and item.")
 
 
 if __name__ == "__main__":

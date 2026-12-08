@@ -5,3 +5,4 @@
 # Output: Versioned Python dependency list for the application image.
 # TODO: Verify imports from a clean build and keep the PySpark version compatible with the Spark runtime.
 psycopg[binary]>=3.2,<4
+streamlit>=1.40,<2
