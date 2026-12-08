@@ -23,7 +23,18 @@ def list_forecasts(
 ) -> Sequence[Mapping[str, object]]:
     """List published forecasts for the selected series, including target week, method and
     run ID."""
-    raise NotImplementedError("list_forecasts is a project starter.")
+    from psycopg.rows import dict_row
+
+    query = """
+        SELECT target_week, forecast_origin, method, run_id, predicted_units
+        FROM forecasts
+        WHERE retailer = %s AND store_id = %s AND item_id = %s
+        ORDER BY target_week DESC, forecast_origin DESC, method, run_id
+    """
+
+    with connection.cursor(row_factory=dict_row) as cursor:
+        cursor.execute(query, (retailer, store_id, item_id))
+        return cursor.fetchall()
 
 
 def load_planner_view(
