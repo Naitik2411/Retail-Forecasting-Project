@@ -56,7 +56,26 @@ def validate_forecast(record: Mapping[str, object]) -> dict[str, object]:
 def upsert_forecasts(connection: Connection, records: Iterable[Mapping[str, object]]) -> int:
     """Validate and load a batch in one transaction using the contract key for retries.
     Return the accepted record count."""
-    raise NotImplementedError("upsert_forecasts is a project starter.")
+    query = """
+        INSERT into forecasts (
+            retailer, store_id, item_id, target_week, forecast_origin, method, run_id, predicted_units
+        ) VALUES (
+            %(retailer)s, %(store_id)s, %(item_id)s, %(target_week)s,
+            %(forecast_origin)s, %(method)s, %(run_id)s, %(predicted_units)s
+        ) ON CONFLICT (
+            retailer, store_id, item_id, target_week, method, run_id
+        ) DO UPDATE SET
+            forecast_origin = EXCLUDED.forecast_origin,
+            predicted_units = EXCLUDED.predicted_units
+    """
+    processed = 0
+    with connection.transaction():
+        with connection.cursor() as cursor:
+            for record in records:
+                cursor.execute(query, validate_forecast(record))
+                processed += 1
+
+    return processed
 
 
 def main() -> None:
