@@ -81,7 +81,24 @@ def upsert_forecasts(connection: Connection, records: Iterable[Mapping[str, obje
 def main() -> None:
     """Load forecasts from a supplied path into the configured database and report the
     committed batch outcome."""
-    raise NotImplementedError("main is a project starter.")
+    import argparse
+    import os
+
+    parser = argparse.ArgumentParser(description="Load a forecast CSV into PostgreSQL")
+    parser.add_argument("source", type=Path, help="Path to the forecast CSV")
+    args = parser.parse_args()
+
+    import psycopg
+
+    with psycopg.connect(
+        host=os.getenv("PGHOST", "db"),
+        dbname=os.getenv("POSTGRES_DB", "retail_forecasting"),
+        user=os.getenv("POSTGRES_USER", "retail"),
+        password=os.environ["POSTGRES_PASSWORD"],
+    ) as connection:
+        processed = upsert_forecasts(connection, read_forecasts(args.source))
+
+    print(f"Processed {processed} forecast row(s).")
 
 
 if __name__ == "__main__":

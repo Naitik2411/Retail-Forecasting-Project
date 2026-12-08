@@ -16,5 +16,15 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    loader:
+    build: .
+    env_file: .env
+    environment:
+      PGHOST: db
+      POSTGRES_USER: retail
+      POSTGRES_DB: retail_forecasting
+    volumes:
+      - ./tests/fixtures:/project/tests/fixtures:ro
+    command: ["python", "-m", "app.load_forecasts", "tests/fixtures/forecasts.csv"]
 volumes:
   postgres_data:
