@@ -1,10 +1,27 @@
 {
   "_owner": "Sai",
-  "_todo": "Confirm real-data boundaries for each retailer and record run_id, feature settings and seed before training.",
+  "_todo": "PROVISIONAL. Date ranges are the first and last weekly week_start values as reported by the data owner; split dates are computed from them. Pradyumna still needs to confirm against the actual generated Parquet. Then record run_id before training.",
+  "seed": 42,
   "horizon_weeks": 1,
   "validation_weeks": 12,
   "test_weeks": 12,
   "selection_metric": "MAE",
+  "splits": {
+    "walmart": {
+      "provisional": true,
+      "first_week_start": "2011-01-31",
+      "last_week_start": "2016-05-16",
+      "validation_start": "2015-12-07",
+      "test_start": "2016-02-29"
+    },
+    "favorita": {
+      "provisional": true,
+      "first_week_start": "2013-01-07",
+      "last_week_start": "2017-08-07",
+      "validation_start": "2017-02-27",
+      "test_start": "2017-05-22"
+    }
+  },
   "validation_ablation": {
     "lags_only": ["Lag1", "Lag2"],
     "lags_and_mean": ["Lag1", "Lag2", "Mean4"],

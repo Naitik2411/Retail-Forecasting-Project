@@ -1,29 +1,165 @@
 # Owner: Sai
-# Status: starter file; implementation pending.
-# Create one feature row per eligible store-item forecast week.
-# Input: Weekly sales, store-day coverage and config/experiment.json.
-# Output: data/features/<retailer>/ with the target, forecast cutoff and inputs.
-# TODO: Align series to calendar weeks before shifting. Compute Lag1, Lag2 and the previous four-week mean. Retain unknowns and report dropped rows.
+# Status: implemented; regression-tested in checks/test_features.py.
+# Create one feature row per store-item forecast week.
+# Input: Weekly sales (prepare.py output) and store-day coverage (store_days).
+# Output: one row per aligned store-item week with the target, forecast cutoff, inputs and an eligibility flag.
+# Rules: series are aligned to Monday weeks before any lag is computed, so a missing week
+# never shifts a lag. A week with no sales row is zero only when store coverage is full for
+# all seven days; otherwise it is unknown, kept as a row, and excluded from every predictor
+# and from the target. Lags are calendar-based (7 and 14 days back), and Mean4 averages the
+# four preceding calendar weeks, requiring all four to be known.
 
 from __future__ import annotations
 
 from datetime import date
-from typing import TYPE_CHECKING
 
-if TYPE_CHECKING:
-    from pyspark.sql import DataFrame
+from pyspark.sql import DataFrame, Window, functions as F
+
+KEYS = ["retailer", "store_id", "item_id"]
+FULL_COVERAGE_DAYS = 7
 
 
-def align_store_item_weeks(weekly: DataFrame, store_days: DataFrame) -> DataFrame:
+def _require_unique(df: DataFrame, keys: list[str], label: str) -> None:
+    if df.groupBy(*keys).count().filter(F.col("count") > 1).limit(1).count():
+        raise ValueError(f"{label} has duplicate keys for {keys}")
+
+
+def align_store_item_weeks(
+    weekly: DataFrame,
+    store_days: DataFrame,
+    item_activity: DataFrame | None = None,
+) -> DataFrame:
     """Align each active series to Mondays and use coverage evidence to distinguish zero
-    sales from unknown weeks."""
-    raise NotImplementedError("align_store_item_weeks is a project starter.")
+    sales from unknown weeks.
+
+    weekly: retailer, store_id, item_id, week_start (Monday), weekly_units.
+    store_days: the weekly store_weeks table, retailer, store_id, week_start (Monday),
+    covered_days (0-7), from the data owner.
+    item_activity: weekly boolean flag keyed by retailer, store_id, item_id, week_start
+    (Monday), item_active. Each flag must be determined only from information available by
+    that week's forecast cutoff (the Sunday before a target Monday), so no flag can carry
+    target-week information into a predictor. This function cannot verify that from the
+    table alone; it is the data owner's responsibility.
+    Each series runs from its first to its last observed week. A week with a weekly row is
+    known. A week without a row is zero only when covered_days == 7 AND item_active is true;
+    otherwise it is unknown and never zero-filled. Unknown rows are kept, and build_features
+    excludes them from eligible rows. When item_activity is omitted, no week is zero-filled.
+    Returns retailer, store_id, item_id, week_start, weekly_units (null when unknown) and
+    units_known, with one row per series week.
+    """
+    if weekly.filter(F.dayofweek("week_start") != 2).limit(1).count():
+        raise ValueError("weekly.week_start must contain Monday dates only")
+    observed = weekly.select(
+        *KEYS, "week_start", F.col("weekly_units").cast("double").alias("observed_units")
+    )
+    coverage = store_days.select(
+        "retailer", "store_id", "week_start", F.col("covered_days").cast("int")
+    )
+    _require_unique(observed, KEYS + ["week_start"], "weekly")
+    _require_unique(coverage, ["retailer", "store_id", "week_start"], "store_days")
+    activity = None
+    if item_activity is not None:
+        activity = item_activity.select(*KEYS, "week_start", F.col("item_active").cast("boolean"))
+        _require_unique(activity, KEYS + ["week_start"], "item_activity")
+
+    span = observed.groupBy(*KEYS).agg(
+        F.min("week_start").alias("first_week"), F.max("week_start").alias("last_week")
+    )
+    grid = span.select(
+        *KEYS,
+        F.explode(
+            F.sequence("first_week", "last_week", F.expr("INTERVAL 1 WEEK"))
+        ).alias("week_start"),
+    )
+    panel = (
+        grid.join(observed, KEYS + ["week_start"], "left")
+        .join(coverage, ["retailer", "store_id", "week_start"], "left")
+    )
+    if activity is not None:
+        panel = panel.join(activity, KEYS + ["week_start"], "left")
+    else:
+        panel = panel.withColumn("item_active", F.lit(None).cast("boolean"))
+    # Null-safe: missing coverage or activity never counts as evidence of zero sales.
+    zero_fill = F.coalesce(F.col("covered_days") == FULL_COVERAGE_DAYS, F.lit(False)) & F.coalesce(
+        F.col("item_active"), F.lit(False)
+    )
+    known = F.col("observed_units").isNotNull() | zero_fill
+    return panel.select(
+        *KEYS,
+        "week_start",
+        F.when(known, F.coalesce("observed_units", F.lit(0.0))).alias("weekly_units"),
+        known.alias("units_known"),
+    )
 
 
 def build_features(panel: DataFrame) -> DataFrame:
     """Construct Lag1, Lag2 and Mean4 from preceding calendar weeks and retain
-    weekly_units separately as the target."""
-    raise NotImplementedError("build_features is a project starter.")
+    weekly_units separately as the target.
+
+    Output columns: retailer, store_id, item_id, week_start, forecast_origin (the Sunday
+    before week_start, the information cutoff), Lag1, Lag2, Mean4, weekly_units (target),
+    units_known, eligible. eligible is true only when the target is known and Lag1, Lag2
+    and Mean4 are all present. Ineligible rows are kept so drops can be counted; see
+    report_dropped_rows.
+    """
+    # Range frames on a day-number key make lags calendar-based, not row-based.
+    with_day = (
+        panel.withColumn("day", F.datediff("week_start", F.lit("1970-01-01")))
+        .withColumn(
+            "known_units",
+            F.when(F.col("units_known"), F.col("weekly_units")),
+        )
+    )
+    by_series = Window.partitionBy(*KEYS).orderBy("day")
+    lag1 = by_series.rangeBetween(-7, -7)
+    lag2 = by_series.rangeBetween(-14, -14)
+    last_four = by_series.rangeBetween(-28, -7)
+    features = (
+        with_day.withColumn("Lag1", F.first("known_units").over(lag1))
+        .withColumn("Lag2", F.first("known_units").over(lag2))
+        .withColumn(
+            "Mean4",
+            F.when(
+                F.count("known_units").over(last_four) == 4,
+                F.avg("known_units").over(last_four),
+            ),
+        )
+        .withColumn("forecast_origin", F.date_sub("week_start", 1))
+        .withColumn(
+            "eligible",
+            F.col("units_known")
+            & F.col("Lag1").isNotNull()
+            & F.col("Lag2").isNotNull()
+            & F.col("Mean4").isNotNull(),
+        )
+    )
+    return features.select(
+        *KEYS,
+        "week_start",
+        "forecast_origin",
+        "Lag1",
+        "Lag2",
+        "Mean4",
+        "weekly_units",
+        "units_known",
+        "eligible",
+    )
+
+
+def report_dropped_rows(features: DataFrame) -> DataFrame:
+    """Count rows by retailer and reason they are not eligible for training or scoring.
+
+    Reasons: unknown_target, missing_lag1, missing_lag2, missing_mean4. A row can have more
+    than one reason, so counts do not sum to the total.
+    """
+    return features.groupBy("retailer").agg(
+        F.count("*").alias("total_rows"),
+        F.sum(F.when(F.col("eligible"), 1).otherwise(0)).alias("eligible_rows"),
+        F.sum(F.when(~F.col("units_known"), 1).otherwise(0)).alias("unknown_target"),
+        F.sum(F.when(F.col("Lag1").isNull(), 1).otherwise(0)).alias("missing_lag1"),
+        F.sum(F.when(F.col("Lag2").isNull(), 1).otherwise(0)).alias("missing_lag2"),
+        F.sum(F.when(F.col("Mean4").isNull(), 1).otherwise(0)).alias("missing_mean4"),
+    )
 
 
 def assign_splits(
@@ -33,5 +169,16 @@ def assign_splits(
     test_start: date,
 ) -> DataFrame:
     """Label each target week for one retailer; each supplied boundary begins its
-    respective evaluation split."""
-    raise NotImplementedError("assign_splits is a project starter.")
+    respective evaluation split.
+
+    Adds a split column: train before validation_start, validation from validation_start
+    up to test_start, and test from test_start onward.
+    """
+    if validation_start >= test_start:
+        raise ValueError("validation_start must be before test_start")
+    return features.withColumn(
+        "split",
+        F.when(F.col("week_start") < F.lit(validation_start), "train")
+        .when(F.col("week_start") < F.lit(test_start), "validation")
+        .otherwise("test"),
+    )
