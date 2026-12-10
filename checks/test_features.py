@@ -37,14 +37,26 @@ def spark() -> SparkSession:
 ACTIVITY_SCHEMA = "retailer string, store_id string, item_id string, week_start date, item_active boolean"
 
 
+def full_coverage(weekly_rows, overrides=()):
+    """store_weeks rows: 7 covered days for every store-week with sales, unless overridden.
+
+    The real store_weeks table covers every store-week, so tests default to full coverage
+    and override only the weeks a test is about.
+    """
+    rows = {(r[0], r[1], r[3]): 7 for r in weekly_rows}
+    rows.update({(r[0], r[1], r[2]): r[3] for r in overrides})
+    return [(retailer, store, wk, days) for (retailer, store, wk), days in rows.items()]
+
+
 def feature_frame(weekly_rows, coverage_rows=(), activity_rows=None) -> DataFrame:
     s = spark()
+    weekly_rows = list(weekly_rows)
     activity = None
     if activity_rows is not None:
         activity = s.createDataFrame(list(activity_rows), ACTIVITY_SCHEMA)
     panel = align_store_item_weeks(
-        s.createDataFrame(list(weekly_rows), WEEKLY_SCHEMA),
-        s.createDataFrame(list(coverage_rows), COVERAGE_SCHEMA),
+        s.createDataFrame(weekly_rows, WEEKLY_SCHEMA),
+        s.createDataFrame(full_coverage(weekly_rows, coverage_rows), COVERAGE_SCHEMA),
         item_activity=activity,
     )
     return build_features(panel)
@@ -135,6 +147,25 @@ def test_zero_fill_requires_full_coverage_and_active_item() -> None:
     # Without an activity table, even full coverage does not create a zero.
     no_activity = by_key(feature_frame(weekly, coverage))
     assert no_activity[("S1", week(3))].units_known is False
+
+
+def test_partial_coverage_week_with_sales_is_incomplete() -> None:
+    """Recorded sales in a week with fewer than 7 covered days may be a partial sum, so the
+    week is incomplete: never a target and never inside a lag or the four-week mean."""
+    values = [10, 20, 30, 40, 50, 60, 70, 80, 90]
+    out = by_key(feature_frame(series("S1", values), [("walmart", "S1", week(2), 5)]))
+
+    partial = out[("S1", week(2))]
+    assert (partial.coverage_status, partial.units_known, partial.weekly_units, partial.eligible) == (
+        "incomplete", False, None, False)
+
+    assert out[("S1", week(3))].Lag1 is None  # Lag1 would be the partial week 2
+    assert out[("S1", week(4))].Lag2 is None
+    assert out[("S1", week(6))].Mean4 is None  # weeks 2..5 include the partial week
+
+    # Week 7 is the first week whose four preceding weeks (3..6) are all complete.
+    first = out[("S1", week(7))]
+    assert (first.Lag1, first.Lag2, first.Mean4, first.eligible) == (70.0, 60.0, 55.0, True)
 
 
 def test_target_sales_do_not_change_predictors() -> None:

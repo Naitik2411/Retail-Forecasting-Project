@@ -1,13 +1,15 @@
 # Owner: Sai
 # Status: implemented; regression-tested in checks/test_features.py.
 # Create one feature row per store-item forecast week.
-# Input: Weekly sales (prepare.py output) and store-day coverage (store_days).
+# Input: Weekly sales (prepare.py output), weekly store coverage (store_weeks) and item activity.
 # Output: one row per aligned store-item week with the target, forecast cutoff, inputs and an eligibility flag.
 # Rules: series are aligned to Monday weeks before any lag is computed, so a missing week
-# never shifts a lag. A week with no sales row is zero only when store coverage is full for
-# all seven days; otherwise it is unknown, kept as a row, and excluded from every predictor
-# and from the target. Lags are calendar-based (7 and 14 days back), and Mean4 averages the
-# four preceding calendar weeks, requiring all four to be known.
+# never shifts a lag. A week counts as known only when it has all seven days covered: either
+# recorded sales, or no sales row with an active item (zero-filled). Recorded sales with fewer
+# than seven covered days are incomplete, and absent weeks otherwise are unknown; both are kept
+# as rows and excluded from every predictor and from the target. Lags are calendar-based
+# (7 and 14 days back), and Mean4 averages the four preceding calendar weeks, requiring all
+# four to be known.
 
 from __future__ import annotations
 
@@ -40,12 +42,15 @@ def align_store_item_weeks(
     that week's forecast cutoff (the Sunday before a target Monday), so no flag can carry
     target-week information into a predictor. This function cannot verify that from the
     table alone; it is the data owner's responsibility.
-    Each series runs from its first to its last observed week. A week with a weekly row is
-    known. A week without a row is zero only when covered_days == 7 AND item_active is true;
-    otherwise it is unknown and never zero-filled. Unknown rows are kept, and build_features
-    excludes them from eligible rows. When item_activity is omitted, no week is zero-filled.
-    Returns retailer, store_id, item_id, week_start, weekly_units (null when unknown) and
-    units_known, with one row per series week.
+    Each series runs from its first to its last observed week. coverage_status is one of:
+    observed (sales row and covered_days == 7), incomplete (sales row but fewer than 7 covered
+    days or no coverage row, so the sum may be partial), zero_filled (no sales row,
+    covered_days == 7 and item_active true) or unknown (no sales row otherwise). Only observed
+    and zero_filled weeks are known; incomplete and unknown weeks are kept as rows but never
+    used as a target or a lag, per docs/data_notes.md. When item_activity is omitted, no week
+    is zero-filled.
+    Returns retailer, store_id, item_id, week_start, weekly_units (null unless known),
+    units_known and coverage_status, with one row per series week.
     """
     if weekly.filter(F.dayofweek("week_start") != 2).limit(1).count():
         raise ValueError("weekly.week_start must contain Monday dates only")
@@ -79,16 +84,24 @@ def align_store_item_weeks(
         panel = panel.join(activity, KEYS + ["week_start"], "left")
     else:
         panel = panel.withColumn("item_active", F.lit(None).cast("boolean"))
-    # Null-safe: missing coverage or activity never counts as evidence of zero sales.
-    zero_fill = F.coalesce(F.col("covered_days") == FULL_COVERAGE_DAYS, F.lit(False)) & F.coalesce(
-        F.col("item_active"), F.lit(False)
+    # Null-safe: missing coverage or activity never counts as evidence of a complete week.
+    full_week = F.coalesce(F.col("covered_days") == FULL_COVERAGE_DAYS, F.lit(False))
+    observed_row = F.col("observed_units").isNotNull()
+    zero_fill = ~observed_row & full_week & F.coalesce(F.col("item_active"), F.lit(False))
+    status = (
+        F.when(observed_row & full_week, "observed")
+        .when(observed_row, "incomplete")  # recorded sales, but under 7 covered days
+        .when(zero_fill, "zero_filled")
+        .otherwise("unknown")
     )
-    known = F.col("observed_units").isNotNull() | zero_fill
-    return panel.select(
+    with_status = panel.withColumn("coverage_status", status)
+    known = F.col("coverage_status").isin("observed", "zero_filled")
+    return with_status.select(
         *KEYS,
         "week_start",
         F.when(known, F.coalesce("observed_units", F.lit(0.0))).alias("weekly_units"),
         known.alias("units_known"),
+        "coverage_status",
     )
 
 
@@ -142,6 +155,7 @@ def build_features(panel: DataFrame) -> DataFrame:
         "Mean4",
         "weekly_units",
         "units_known",
+        "coverage_status",
         "eligible",
     )
 
@@ -149,13 +163,16 @@ def build_features(panel: DataFrame) -> DataFrame:
 def report_dropped_rows(features: DataFrame) -> DataFrame:
     """Count rows by retailer and reason they are not eligible for training or scoring.
 
-    Reasons: unknown_target, missing_lag1, missing_lag2, missing_mean4. A row can have more
-    than one reason, so counts do not sum to the total.
+    Reasons: unknown_target (any non-known target), incomplete_target (recorded sales with
+    fewer than 7 covered days), missing_lag1, missing_lag2, missing_mean4. Also counts
+    zero_filled rows. A row can have more than one reason, so counts do not sum to the total.
     """
     return features.groupBy("retailer").agg(
         F.count("*").alias("total_rows"),
         F.sum(F.when(F.col("eligible"), 1).otherwise(0)).alias("eligible_rows"),
+        F.sum(F.when(F.col("coverage_status") == "zero_filled", 1).otherwise(0)).alias("zero_filled_rows"),
         F.sum(F.when(~F.col("units_known"), 1).otherwise(0)).alias("unknown_target"),
+        F.sum(F.when(F.col("coverage_status") == "incomplete", 1).otherwise(0)).alias("incomplete_target"),
         F.sum(F.when(F.col("Lag1").isNull(), 1).otherwise(0)).alias("missing_lag1"),
         F.sum(F.when(F.col("Lag2").isNull(), 1).otherwise(0)).alias("missing_lag2"),
         F.sum(F.when(F.col("Mean4").isNull(), 1).otherwise(0)).alias("missing_mean4"),
