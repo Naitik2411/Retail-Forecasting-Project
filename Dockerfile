@@ -1,6 +1,7 @@
 FROM apache/spark:3.5.3-python3 AS scheduler
 USER root
-RUN python3 -m pip install --no-cache-dir "psycopg[binary]>=3.2,<3.3"
+# numpy lets pyspark.ml load a trained (Ridge or random forest) winner in score_week.
+RUN python3 -m pip install --no-cache-dir "psycopg[binary]>=3.2,<3.3" "numpy>=1.26,<3" "matplotlib>=3.8,<4"
 ENV PYTHONPATH=/project:/opt/spark/python:/opt/spark/python/lib/py4j-0.10.9.7-src.zip
 WORKDIR /project
 COPY app/ ./app/
