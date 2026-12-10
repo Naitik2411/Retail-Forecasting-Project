@@ -36,6 +36,20 @@ def audit_weekly_keys(weekly: DataFrame) -> DataFrame:
     return summary.join(dup, "retailer", "left").fillna({"duplicate_keys": 0})
 
 
+def compare_weekly_keys(daily: DataFrame, weekly: DataFrame, retailer: str,
+                        first_week: date, last_week: date) -> DataFrame:
+    """Count missing and unexpected store-item weeks across the entire retained horizon."""
+    from pyspark.sql import functions as F
+    expected = (daily.withColumn("week_start", F.date_trunc("week", "date").cast("date"))
+                .filter(F.col("week_start").between(first_week, last_week))
+                .withColumn("retailer", F.lit(retailer)).select(*KEYS).distinct()
+                .withColumn("in_raw", F.lit(True)))
+    actual = weekly.select(*KEYS).distinct().withColumn("in_batch", F.lit(True))
+    return expected.join(actual, KEYS, "full").agg(
+        F.count_if(F.col("in_batch").isNull()).alias("missing_keys"),
+        F.count_if(F.col("in_raw").isNull()).alias("unexpected_keys"))
+
+
 def reconcile_week(daily: DataFrame, weekly: DataFrame, *, retailer: str,
                    store_id: str, item_id: str, week_start: date) -> DataFrame:
     from pyspark.sql import functions as F
@@ -111,12 +125,13 @@ def main() -> None:
                 summary = summary.withColumn(key, F.lit(value))
             summary = summary.withColumn("partial_boundary_weeks",
                 F.when((F.col("min_week_start") < F.lit(lo)) | (F.col("max_week_start") > F.lit(hi)), 1).otherwise(0))
+            summary = summary.crossJoin(compare_weekly_keys(daily, weekly, retailer, lo, hi))
             rows = summary.collect()
             if len(rows) != 1 or rows[0].retailer != retailer:
                 raise ValueError(f"{retailer}: unexpected or empty weekly population")
             row = rows[0]
             print(f"{retailer}: {row.min_week_start} to {row.max_week_start}, {row.weekly_rows} rows")
-            failed |= any(row[k] != 0 for k in ["duplicate_keys", "null_keys", "null_quantities", "invalid_week_starts", "partial_boundary_weeks"])
+            failed |= any(row[k] != 0 for k in ["duplicate_keys", "null_keys", "null_quantities", "invalid_week_starts", "partial_boundary_weeks", "missing_keys", "unexpected_keys"])
             reports.append(spark.createDataFrame(rows, summary.schema))
             # Select deterministic keys from the observed batch, one first and one
             # last complete week, plus a zero or negative example if available.

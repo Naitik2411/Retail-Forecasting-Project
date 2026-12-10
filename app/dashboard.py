@@ -27,9 +27,11 @@ def list_forecasts(
     from psycopg.rows import dict_row
 
     query = """
-        SELECT target_week, forecast_origin, method, run_id, predicted_units
-        FROM forecasts
-        WHERE retailer = %s AND store_id = %s AND item_id = %s
+        SELECT f.target_week, f.forecast_origin, f.method, f.run_id, f.predicted_units,
+               o.suggested_units, o.approved_units
+        FROM forecasts AS f
+        LEFT JOIN planner_orders AS o USING (retailer, store_id, item_id, target_week, method, run_id)
+        WHERE f.retailer = %s AND f.store_id = %s AND f.item_id = %s
         ORDER BY target_week DESC, forecast_origin DESC, method, run_id
     """
 
@@ -131,7 +133,7 @@ def main() -> None:
         )
         st.session_state["selection"] = {
             "rows": rows,
-            "order": order,
+            "order": latest["suggested_units"] if latest["suggested_units"] is not None else order,
             "key": {
                 **series,
                 "target_week": latest["target_week"],
@@ -139,7 +141,7 @@ def main() -> None:
                 "run_id": latest["run_id"],
             },
         }
-        st.session_state["approval_input"] = int(order)
+        st.session_state["approval_input"] = int(latest["approved_units"] if latest["approved_units"] is not None else order)
 
     selection = st.session_state.get("selection")
     if selection is None:
