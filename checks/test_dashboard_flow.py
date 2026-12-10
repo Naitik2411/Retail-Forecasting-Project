@@ -1,30 +1,75 @@
-# Owner: Naitik
-# Status: starter file; implementation pending.
-# Implement the database and dashboard integration check.
-# Input: Fixture predictions and a disposable PostgreSQL database.
-# Output: A repeatable check of the planner workflow.
-# TODO: Compare the displayed value with its input file; reload twice, edit an order, restart and verify that both the original suggestion and the edit survive.
+"""Planner integration checks. Set RETAIL_TEST_DSN to an isolated PostgreSQL database."""
 
-from __future__ import annotations
+import os
+from decimal import Decimal
+from pathlib import Path
+from uuid import uuid4
 
-from unittest import skip
+import pytest
 
+from app.load_forecasts import read_forecasts, upsert_forecasts
 
-@skip("Pending test implementation; remove this marker when the assertions are ready.")
-def test_forecast_reload_is_idempotent() -> None:
-    """Load the fixture twice into a disposable database and verify a single row for its
-    forecast key."""
-    raise NotImplementedError("test_forecast_reload_is_idempotent is a project starter.")
+ROOT = Path(__file__).resolve().parents[1]
+FIXTURE = ROOT / "tests/fixtures/forecasts.csv"
 
 
-@skip("Pending test implementation; remove this marker when the assertions are ready.")
-def test_display_matches_published_forecast() -> None:
-    """Select the fixture key and compare its displayed units to the published record."""
-    raise NotImplementedError("test_display_matches_published_forecast is a project starter.")
+@pytest.fixture
+def database(monkeypatch):
+    dsn = os.environ.get("RETAIL_TEST_DSN")
+    if not dsn:
+        pytest.skip("Set RETAIL_TEST_DSN to run the PostgreSQL planner checks")
+    import psycopg
+    from psycopg import sql
+
+    schema = "planner_test_" + uuid4().hex
+    with psycopg.connect(dsn, autocommit=True) as db:
+        db.execute(sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(schema)))
+        try:
+            db.execute(sql.SQL("SET search_path TO {}").format(sql.Identifier(schema)))
+            db.execute((ROOT / "db/schema.sql").read_text())
+            for key, value in {
+                "PGHOST": db.info.host, "PGPORT": str(db.info.port),
+                "POSTGRES_DB": db.info.dbname, "POSTGRES_USER": db.info.user,
+                "POSTGRES_PASSWORD": db.info.password or "", "PGOPTIONS": "-c search_path=" + schema,
+            }.items():
+                monkeypatch.setenv(key, value)
+            yield db
+        finally:
+            db.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(schema)))
 
 
-@skip("Pending test implementation; remove this marker when the assertions are ready.")
-def test_planner_edit_survives_restart() -> None:
-    """Save an override, reconnect after restarting the service and check both suggested
-    and approved units."""
-    raise NotImplementedError("test_planner_edit_survives_restart is a project starter.")
+def test_forecast_reload_is_idempotent(database):
+    for _ in range(2):
+        assert upsert_forecasts(database, read_forecasts(FIXTURE)) == 1
+    assert database.execute("SELECT predicted_units FROM forecasts").fetchall() == [(Decimal("35.5"),)]
+
+
+def open_demo():
+    from streamlit.testing.v1 import AppTest
+    app = AppTest.from_file(str(ROOT / "app/dashboard.py")).run()
+    app.button[0].click().run()
+    assert not app.exception
+    return app
+
+
+def test_display_matches_published_forecast(database, monkeypatch):
+    monkeypatch.syspath_prepend(str(ROOT / "app"))
+    upsert_forecasts(database, read_forecasts(FIXTURE))
+    app = open_demo()
+    assert Decimal(str(app.dataframe[0].value["predicted_units"].iloc[0])) == Decimal("35.5")
+    assert app.metric[0].value == "24 units"
+
+
+def test_planner_edit_survives_restart(database, monkeypatch):
+    monkeypatch.syspath_prepend(str(ROOT / "app"))
+    upsert_forecasts(database, read_forecasts(FIXTURE))
+    app = open_demo()
+    app.number_input(key="approval_input").set_value(19)
+    app.button[1].click().run()
+    assert not app.exception and app.success
+    reopened = open_demo()
+    assert reopened.number_input(key="approval_input").value == 19
+    reopened.number_input[0].set_value(100)
+    reopened.button[0].click().run()
+    assert reopened.metric[0].value == "24 units"
+    assert reopened.number_input(key="approval_input").value == 19

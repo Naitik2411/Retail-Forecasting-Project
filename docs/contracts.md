@@ -10,7 +10,7 @@ Additional data handoff tables (retailer-specific Parquet under data/):
 
 - store_days: retailer, store_id, date, covered (boolean; observable reporting evidence).
 - store_weeks: retailer, store_id, week_start, covered_days (integer 0–7; complete calendar weeks only).
-- item_activity: retailer, store_id, item_id, week_start, item_active (boolean; first observed source row strictly before Monday; absent flags false).
+- item_activity: retailer, store_id, item_id, week_start, item_active (boolean; first positive sale at Walmart or first recorded row at Favorita strictly before Monday; absent flags false).
 
 Only impute an absent store-item week to zero recorded sales if covered_days == 7 and item_active is true. Unknown coverage and partial observed weeks require eligibility checks. Activity is an introduction proxy, not proof of continuing availability. See data_notes.md. Use actual audited Parquet min/max week_start to finalize splits.
 

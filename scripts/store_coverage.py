@@ -61,12 +61,14 @@ def build_store_weeks(store_days: DataFrame) -> DataFrame:
 
 
 def build_item_activity(daily: DataFrame, store_weeks: DataFrame, retailer: str) -> DataFrame:
-    """Conservative introduction proxy: first observed row strictly before Monday.
+    """Introduction proxy: prior positive sale for M5, prior recorded row for Favorita.
 
     Before introduction (or missing key), activity is False. A prior row does
     not prove continued availability; no future end-of-life date is inferred.
     """
     from pyspark.sql import functions as F
+    if retailer == "walmart":
+        daily = daily.filter(F.col("units").cast("decimal(24,6)") > 0)
     starts = (daily.select(F.col("store_id").cast("string").alias("store_id"),
                            F.col("item_id").cast("string").alias("item_id"),
                            F.to_date("date").alias("date"))

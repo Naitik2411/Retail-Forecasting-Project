@@ -80,7 +80,7 @@ def check_spark(root: Path) -> None:
     from pyspark.sql import SparkSession, functions as F
     from prepare import weekly_sales
     from scripts.store_coverage import build_store_days, build_store_weeks, build_item_activity
-    from checks.check_real_data import audit_weekly_keys, reconcile_week
+    from checks.check_real_data import audit_weekly_keys, compare_weekly_keys, reconcile_week
     from streaming.replay_sales import build_events, EVENT_COLUMNS
     from streaming.aggregate_sales import decode_sales_events, start_weekly_replay, weekly_totals, compare_replay_totals
 
@@ -112,6 +112,18 @@ def check_spark(root: Path) -> None:
         # M5 explicit zero rows are observed coverage, not unknown.
         m5 = spark.createDataFrame([("CA_1", "A", d, "0") for d in dates[:7]], daily.schema)
         assert build_store_weeks(build_store_days(m5, calendar, "walmart")).first().covered_days == 7
+        m5 = spark.createDataFrame([
+            ("CA_1", item, d, "1" if item == "A" and d == dates[8] else "0")
+            for item in ("A", "B") for d in dates
+        ], daily.schema)
+        m5_weeks = build_store_weeks(build_store_days(m5, calendar, "walmart"))
+        active = build_item_activity(m5, m5_weeks, "walmart").filter("item_active")
+        assert {(r.item_id, r.week_start) for r in active.collect()} == {("A", dates[14])}
+        complete = weekly_sales(m5, "walmart")
+        assert tuple(compare_weekly_keys(m5, complete, "walmart", dates[0], dates[14]).first()) == (0, 0)
+        damaged = complete.filter(F.col("week_start") != dates[7]).unionByName(
+            complete.limit(1).withColumn("item_id", F.lit("unexpected")))
+        assert tuple(compare_weekly_keys(m5, damaged, "walmart", dates[0], dates[14]).first()) == (2, 1)
         print("PASS daily/weekly coverage and no future item introduction")
 
         batch = weekly_sales(daily, "favorita")
