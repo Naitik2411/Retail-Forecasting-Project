@@ -24,6 +24,8 @@ With Docker Desktop running:
     docker compose run --rm prepare scripts/store_coverage.py favorita data/raw/favorita
     docker compose run --rm prepare checks/check_real_data.py
 
+The full Windows verification run used `--no-deps` on `docker compose run`. Each Spark job ran separately with `--master local[4] --driver-memory 4g --conf spark.sql.shuffle.partitions=128` before the Python script. The existing Compose configuration is sufficient for the small fixture checks.
+
 Run the standard-library extraction checks on the host (nested 7z checked when py7zr is installed):
     python checks/check_pradyumna.py --extract-only
 

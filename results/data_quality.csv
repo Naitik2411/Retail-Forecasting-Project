@@ -1,0 +1,9 @@
+retailer,weekly_rows,stores,items,weeks,min_week_start,max_week_start,invalid_week_starts,null_keys,null_quantities,zero_weeks,negative_weeks,fractional_weeks,duplicate_keys,check,raw_min_date,raw_max_date,raw_daily_rows,raw_negative_rows,raw_fractional_rows,partial_boundary_weeks,missing_keys,unexpected_keys,store_id,item_id,week_start,raw_rows,raw_units,batch_rows,batch_units,difference,match
+walmart,8445730,10,3049,277,2011-01-31,2016-05-16,0,0,0,3358464,0,0,0,weekly_keys,2011-01-29,2016-05-22,59181090,0,0,0,0,0,,,,,,,,,
+walmart,,,,,,,,,,,,,,sample_reconciliation,,,,,,,,,CA_1,FOODS_1_001,2011-01-31,7,9.000000,1,9.000000,0.000000,True
+walmart,,,,,,,,,,,,,,sample_reconciliation,,,,,,,,,CA_1,FOODS_1_001,2016-05-16,7,1.000000,1,1.000000,0.000000,True
+walmart,,,,,,,,,,,,,,sample_reconciliation,,,,,,,,,CA_1,FOODS_1_004,2011-01-31,7,0.000000,1,0.000000,0.000000,True
+favorita,23411750,54,4035,240,2013-01-07,2017-08-07,0,0,0,358,672,1374701,0,weekly_keys,2013-01-01,2017-08-15,125497040,7795,8191095,0,0,0,,,,,,,,,
+favorita,,,,,,,,,,,,,,sample_reconciliation,,,,,,,,,1,1000866,2013-01-07,1,1.000000,1,1.000000,0.000000,True
+favorita,,,,,,,,,,,,,,sample_reconciliation,,,,,,,,,1,1000866,2017-08-07,1,1.000000,1,1.000000,0.000000,True
+favorita,,,,,,,,,,,,,,sample_reconciliation,,,,,,,,,7,452022,2013-01-07,1,-1.000000,1,-1.000000,0.000000,True

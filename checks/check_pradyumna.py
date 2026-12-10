@@ -131,6 +131,10 @@ def check_spark(root: Path) -> None:
         assert summary.duplicate_keys == summary.invalid_week_starts == summary.null_quantities == 0
         assert summary.min_week_start == dates[0] and summary.max_week_start == dates[14]
         assert reconcile_week(daily, batch, retailer="favorita", store_id="1", item_id="A", week_start=monday).first().match
+        changed = batch.withColumn("weekly_units", F.col("weekly_units") + F.lit(Decimal("0.000001")))
+        mismatch = reconcile_week(daily, changed, retailer="favorita", store_id="1", item_id="A",
+                                  week_start=monday).first()
+        assert mismatch.difference == Decimal("-0.000001") and not mismatch.match
         events = build_events(daily, retailer="favorita", store_id="1", week_start=monday)
         assert events.count() == 2
         assert events.filter(F.col("business_date") == monday).first().units == Decimal("4.5")

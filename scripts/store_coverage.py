@@ -112,17 +112,21 @@ def main() -> None:
     spark = SparkSession.builder.appName("store-coverage").getOrCreate()
     try:
         spark.conf.set("spark.sql.ansi.enabled", True)
+        read = walmart_daily if args.retailer == "walmart" else favorita_daily
+        daily = read(spark, args.source)
+        # Coverage needs only reporting dates. Reuse this small relation across
+        # calendar validation, bounds and coverage joins.
+        reporting_days = daily.select("store_id", "date").distinct().persist()
         if args.retailer == "walmart":
-            daily = walmart_daily(spark, args.source)
             calendar = csv(spark, args.source / "calendar.csv")
             tx = None
         else:
-            daily = favorita_daily(spark, args.source)
-            calendar = daily.agg(F.min(F.to_date("date")).alias("lo"), F.max(F.to_date("date")).alias("hi")).select(F.explode(F.sequence("lo", "hi")).alias("date"))
+            calendar = reporting_days.agg(F.min(F.to_date("date")).alias("lo"), F.max(F.to_date("date")).alias("hi")).select(F.explode(F.sequence("lo", "hi")).alias("date"))
             path = args.source / "transactions.csv"
             tx = csv(spark, path) if path.is_file() else None
-        store_days = build_store_days(daily, calendar, args.retailer, tx)
+        store_days = build_store_days(reporting_days, calendar, args.retailer, tx)
         write_store_days(store_days, args.data_dir / "store_days" / args.retailer)
+        reporting_days.unpersist()
         persisted = spark.read.parquet(str(args.data_dir / "store_days" / args.retailer))
         weeks = build_store_weeks(persisted)
         _write_unique(weeks, args.data_dir / "store_weeks" / args.retailer,
