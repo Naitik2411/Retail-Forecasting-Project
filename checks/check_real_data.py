@@ -63,9 +63,10 @@ def reconcile_week(daily: DataFrame, weekly: DataFrame, *, retailer: str,
     batch = (weekly.filter((F.col("retailer") == retailer) & (F.col("store_id") == store_id) &
                            (F.col("item_id") == item_id) & (F.col("week_start") == week_start))
              .agg(F.count("*").alias("batch_rows"), F.sum("weekly_units").alias("batch_units")))
-    return (raw.crossJoin(batch).withColumn("difference", F.col("raw_units") - F.col("batch_units"))
+    difference = F.col("raw_units").cast("decimal(37,6)") - F.col("batch_units").cast("decimal(37,6)")
+    return (raw.crossJoin(batch).withColumn("difference", difference)
             .withColumn("match", (F.col("raw_rows") > 0) & (F.col("batch_rows") == 1) &
-                        F.coalesce(F.col("difference") == 0, F.lit(False)))
+                        F.coalesce(F.col("raw_units") == F.col("batch_units"), F.lit(False)))
             .select(F.lit(retailer).alias("retailer"), F.lit(store_id).alias("store_id"),
                     F.lit(item_id).alias("item_id"), F.lit(week_start).alias("week_start"), "*"))
 
@@ -108,7 +109,9 @@ def main() -> None:
         failed = False
         for retailer in (["walmart", "favorita"] if args.retailer == "both" else [args.retailer]):
             read = walmart_daily if retailer == "walmart" else favorita_daily
-            daily = read(spark, args.data_dir / "raw" / retailer)
+            # Reuse the source rows for key and sample checks after measuring
+            # raw bounds. Spark spills cache partitions to disk when needed.
+            daily = read(spark, args.data_dir / "raw" / retailer).persist()
             weekly = spark.read.parquet(str(args.data_dir / "weekly" / retailer))
             bounds = daily.agg(F.min(F.to_date("date")).alias("raw_min_date"),
                                F.max(F.to_date("date")).alias("raw_max_date"),
@@ -123,8 +126,8 @@ def main() -> None:
             summary = audit_weekly_keys(weekly).withColumn("check", F.lit("weekly_keys"))
             for key, value in bounds.asDict().items():
                 summary = summary.withColumn(key, F.lit(value))
-            summary = summary.withColumn("partial_boundary_weeks",
-                F.when((F.col("min_week_start") < F.lit(lo)) | (F.col("max_week_start") > F.lit(hi)), 1).otherwise(0))
+            boundary_weeks = weekly.filter(~F.col("week_start").between(lo, hi)).select("week_start").distinct().count()
+            summary = summary.withColumn("partial_boundary_weeks", F.lit(boundary_weeks))
             summary = summary.crossJoin(compare_weekly_keys(daily, weekly, retailer, lo, hi))
             rows = summary.collect()
             if len(rows) != 1 or rows[0].retailer != retailer:
@@ -151,6 +154,7 @@ def main() -> None:
                 record = check.first()
                 failed |= not bool(record.match)
                 reports.append(spark.createDataFrame([record], check.schema))
+            daily.unpersist()
         write_quality_report(reports, args.output)
         if failed:
             raise SystemExit("Data audit failed; inspect the generated report")

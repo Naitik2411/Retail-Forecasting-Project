@@ -6,6 +6,7 @@ import csv
 import re
 import sys
 from datetime import date, timedelta
+from decimal import localcontext
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -75,9 +76,14 @@ def main() -> None:
             passed = sent == expected_events and count == expected_events and stats["keys"] == expected_keys and stats["mismatches"] == 0
             all_pass &= passed
             comparison.write.mode("errorifexists").parquet(str(base / f"comparison_attempt_{attempt}"))
+            with localcontext() as context:
+                context.prec = 39
+                batch_units, replayed_units = stats.batch_units, stats.replayed_units
+                difference = replayed_units - batch_units if batch_units is not None and replayed_units is not None else None
             report = dict(retailer=args.retailer, store_id=args.store_id, week_start=args.week_start,
                           attempt=attempt, published=sent, expected_events=expected_events,
-                          unique_events=count, expected_keys=expected_keys, **stats.asDict(), passed=passed)
+                          unique_events=count, expected_keys=expected_keys, **stats.asDict(),
+                          difference=difference, passed=passed)
             reports.append(report)
             print(report, flush=True)
         args.output.parent.mkdir(parents=True, exist_ok=True)
