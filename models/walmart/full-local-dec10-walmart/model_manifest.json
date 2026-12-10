@@ -1,0 +1,40 @@
+{
+  "config_id": "ridge_lags_and_mean",
+  "created_at": "2026-12-10T14:06:25+00:00",
+  "cutoff": "2016-02-28",
+  "eligible_rows": {
+    "test": 365880,
+    "train": 7592010,
+    "validation": 365880
+  },
+  "features": [
+    "Lag1",
+    "Lag2",
+    "Mean4"
+  ],
+  "has_pipeline": true,
+  "method": "ridge",
+  "release": "full-local-dec10-walmart",
+  "retailer": "walmart",
+  "run_id": "full-local-dec10-walmart",
+  "seed": 42,
+  "selection_metric": "MAE",
+  "settings": {
+    "regularization": 0.1
+  },
+  "spark_version": "3.5.3",
+  "test_start": "2016-02-29",
+  "training_splits": [
+    "train",
+    "validation"
+  ],
+  "validation_mae": {
+    "four_week_average": 3.5055947305127364,
+    "last_week": 3.8184076746474256,
+    "random_forest_lags_and_mean": 4.1125468900981135,
+    "random_forest_lags_only": 4.301728357307843,
+    "ridge_lags_and_mean": 3.4787261494166892,
+    "ridge_lags_only": 3.6101342537376286
+  },
+  "validation_start": "2015-12-07"
+}

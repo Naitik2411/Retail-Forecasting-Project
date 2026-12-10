@@ -6,6 +6,8 @@ models/*
 results/*
 !results/README.md
 !results/data_quality.csv
+!results/eligibility.csv
+!results/planner_verification.csv
 !results/metrics.csv
 !results/ablation.csv
 !results/replay_check.csv
@@ -26,3 +28,13 @@ results/figures/*
 __pycache__/
 AGENTS.md
 forecasting-bug-notes.md
+# Curated submission release: frozen models and actual dashboard inputs.
+!data/dashboard_release/
+!data/dashboard_release/*.parquet
+!data/dashboard_release/manifest.json
+!models/walmart/
+!models/walmart/full-local-dec10-walmart/
+!models/walmart/full-local-dec10-walmart/**
+!models/favorita/
+!models/favorita/full-local-dec10-favorita/
+!models/favorita/full-local-dec10-favorita/**

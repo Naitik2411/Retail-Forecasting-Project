@@ -49,4 +49,10 @@ The simulation spreads signed weekly sales evenly over seven days. Negative net 
 
 The rebuilt local dashboard retrieved Walmart fixture-001 from PostgreSQL, exposed the target-week selector, and displayed a 24-unit suggestion. Its empty-history message appeared for this fixture. Nine automated checks passed against the planner, inventory arithmetic and publication boundary, including a duplicate-publication rollback using a stand-in scorer. A separate PostgreSQL 16 restart preserved the original 24-unit suggestion and the 19-unit approval. The Spark comparison fixture passed for both retailer labels and rejected mismatched policy populations.
 
-Real inventory outcomes require the baseline and selected-model predictions for matching held-out weeks. The scheduled container has not run with frozen models. A teammate still needs to carry out the independent walkthrough.
+The December 10 verification below supersedes the earlier fixture-only status. A teammate still needs to record the independent walkthrough.
+
+## Verification on December 10
+
+Both full-data model releases were published through the real weekly publication function. Repeating publication inserted no additional forecasts. The planner returned Walmart CA_1 / FOODS_1_001 / 2016-05-16 at 7.7479069183760805 and Favorita 1 / 1000866 / 2017-08-07 at 4.27447396592979, exactly matching scored outputs; each view included eight prior weeks. Evidence is results/planner_verification.csv.
+
+results/inventory_comparison.csv now contains full eligible held-out populations for both retailers and both starting stocks. It supersedes the earlier fixture-only comparison. The independent human walkthrough still requires its operator's record.

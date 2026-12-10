@@ -1,0 +1,3 @@
+# Spark metadata checksums require byte-identical files on every platform.
+models/** -text
+data/dashboard_release/*.parquet binary

@@ -1,0 +1,16 @@
+[
+  {
+    "retailer": "walmart",
+    "run_id": "full-local-dec10-walmart",
+    "forecasts": 365880,
+    "history_rows": 609800,
+    "history_start": "2016-01-04"
+  },
+  {
+    "retailer": "favorita",
+    "run_id": "full-local-dec10-favorita",
+    "forecasts": 1798778,
+    "history_rows": 2837617,
+    "history_start": "2017-03-27"
+  }
+]

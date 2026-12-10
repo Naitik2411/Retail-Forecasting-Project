@@ -1,9 +1,9 @@
-data_scope,retailer,method,run_id,policy,initial_stock,product_weeks,segments,ordered_units,simulated_unmet_units,average_end_of_day_units
-synthetic fixture only,favorita,fixture_baseline,fixture-only,baseline,12.0,2,1,5.0,25.0,1.1428571428571428
-synthetic fixture only,favorita,fixture_candidate,fixture-only,selected,12.0,2,1,24.0,11.0,5.142857142857143
-synthetic fixture only,favorita,fixture_baseline,fixture-only,baseline,24.0,2,1,5.0,13.0,4.571428571428571
-synthetic fixture only,favorita,fixture_candidate,fixture-only,selected,24.0,2,1,15.0,8.0,7.5
-synthetic fixture only,walmart,fixture_baseline,fixture-only,baseline,12.0,2,1,5.0,25.0,1.1428571428571428
-synthetic fixture only,walmart,fixture_candidate,fixture-only,selected,12.0,2,1,24.0,11.0,5.142857142857143
-synthetic fixture only,walmart,fixture_baseline,fixture-only,baseline,24.0,2,1,5.0,13.0,4.571428571428571
-synthetic fixture only,walmart,fixture_candidate,fixture-only,selected,24.0,2,1,15.0,8.0,7.5
+retailer,method,run_id,policy,initial_stock,product_weeks,segments,ordered_units,simulated_unmet_units,average_end_of_day_units,data_scope
+favorita,four_week_average,full-local-dec10-favorita-four_week_average,baseline,12.0,1798778,156401,48535792.0,22376356.973857123,12.481835484979202,full eligible held-out weeks
+favorita,four_week_average,full-local-dec10-favorita-four_week_average,baseline,24.0,1798778,156401,47403750.0,21743958.390142843,14.518968008213058,full eligible held-out weeks
+favorita,ridge,full-local-dec10-favorita,selected,12.0,1798778,156401,48505530.0,22441205.2442857,12.29481505980895,full eligible held-out weeks
+favorita,ridge,full-local-dec10-favorita,selected,24.0,1798778,156401,47202840.0,21963462.707571406,14.150241234236054,full eligible held-out weeks
+walmart,four_week_average,full-local-dec10-walmart-four_week_average,baseline,12.0,365880,30490,2289186.0,1009884.7142857142,5.390126460554709,full eligible held-out weeks
+walmart,four_week_average,full-local-dec10-walmart-four_week_average,baseline,24.0,365880,30490,2092054.0,908752.0000000005,10.606559583492286,full eligible held-out weeks
+walmart,ridge,full-local-dec10-walmart,selected,12.0,365880,30490,2256673.0,1045898.8571428568,5.294757676766999,full eligible held-out weeks
+walmart,ridge,full-local-dec10-walmart,selected,24.0,365880,30490,2052543.0,950305.2857142851,10.477988043364252,full eligible held-out weeks
