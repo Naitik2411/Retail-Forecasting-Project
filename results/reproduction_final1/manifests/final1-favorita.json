@@ -1,0 +1,40 @@
+{
+  "config_id": "ridge_lags_and_mean",
+  "created_at": "2026-12-10T20:50:17+00:00",
+  "cutoff": "2017-05-21",
+  "eligible_rows": {
+    "test": 1798778,
+    "train": 19647010,
+    "validation": 1834440
+  },
+  "features": [
+    "Lag1",
+    "Lag2",
+    "Mean4"
+  ],
+  "has_pipeline": true,
+  "method": "ridge",
+  "release": "final1-favorita",
+  "retailer": "favorita",
+  "run_id": "final1-favorita",
+  "seed": 42,
+  "selection_metric": "MAE",
+  "settings": {
+    "regularization": 0.1
+  },
+  "spark_version": "3.5.3",
+  "test_start": "2017-05-22",
+  "training_splits": [
+    "train",
+    "validation"
+  ],
+  "validation_mae": {
+    "four_week_average": 12.97955732049018,
+    "last_week": 13.631862336734912,
+    "random_forest_lags_and_mean": 15.035719731618673,
+    "random_forest_lags_only": 15.483184994643253,
+    "ridge_lags_and_mean": 12.950512467336871,
+    "ridge_lags_only": 13.515979188470475
+  },
+  "validation_start": "2017-02-27"
+}
