@@ -1,9 +1,4 @@
--- Owner: Naitik
--- Status: starter file; implementation pending.
--- Define forecasts, run metadata and planner order records.
--- Input: Prediction fields in docs/contracts.md and replenishment decisions.
--- Output: PostgreSQL tables, primary keys, foreign keys and lookup indexes.
--- TODO: Define a unique forecast key, numeric types for fractional units and a link from each planner order to its original forecast.
+-- Planner schema. Safe to reapply to an existing project volume.
 CREATE TABLE IF NOT EXISTS forecasts ( 
     retailer        TEXT    NOT NULL,
     store_id        TEXT    NOT NULL,
@@ -30,4 +25,16 @@ CREATE TABLE IF NOT EXISTS planner_orders (
 
     FOREIGN KEY (retailer, store_id, item_id, target_week, method, run_id)
         REFERENCES forecasts (retailer, store_id, item_id, target_week, method, run_id)
+);CREATE TABLE IF NOT EXISTS weekly_actuals (
+    retailer TEXT NOT NULL,
+    store_id TEXT NOT NULL,
+    item_id TEXT NOT NULL,
+    week_start DATE NOT NULL CHECK (EXTRACT(ISODOW FROM week_start) = 1),
+    weekly_units NUMERIC NOT NULL,
+    PRIMARY KEY (retailer, store_id, item_id, week_start)
+);
+CREATE TABLE IF NOT EXISTS weekly_publications (
+    run_id TEXT PRIMARY KEY,
+    forecast_count BIGINT NOT NULL CHECK (forecast_count > 0),
+    published_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );

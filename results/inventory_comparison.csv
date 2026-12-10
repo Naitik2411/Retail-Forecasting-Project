@@ -1,0 +1,9 @@
+data_scope,retailer,method,run_id,policy,initial_stock,product_weeks,segments,ordered_units,simulated_unmet_units,average_end_of_day_units
+synthetic fixture only,favorita,fixture_baseline,fixture-only,baseline,12.0,2,1,5.0,25.0,1.1428571428571428
+synthetic fixture only,favorita,fixture_candidate,fixture-only,selected,12.0,2,1,24.0,11.0,5.142857142857143
+synthetic fixture only,favorita,fixture_baseline,fixture-only,baseline,24.0,2,1,5.0,13.0,4.571428571428571
+synthetic fixture only,favorita,fixture_candidate,fixture-only,selected,24.0,2,1,15.0,8.0,7.5
+synthetic fixture only,walmart,fixture_baseline,fixture-only,baseline,12.0,2,1,5.0,25.0,1.1428571428571428
+synthetic fixture only,walmart,fixture_candidate,fixture-only,selected,12.0,2,1,24.0,11.0,5.142857142857143
+synthetic fixture only,walmart,fixture_baseline,fixture-only,baseline,24.0,2,1,5.0,13.0,4.571428571428571
+synthetic fixture only,walmart,fixture_candidate,fixture-only,selected,24.0,2,1,15.0,8.0,7.5

@@ -1,14 +1,8 @@
-# Owner: Naitik
-# Status: starter file; implementation pending.
-# Publish scored forecasts to PostgreSQL.
-# Input: Sai’s prediction output or tests/fixtures/forecasts.csv.
-# Output: Forecast and run records defined by db/schema.sql.
-# TODO: Validate required fields and upsert within one transaction. Load the same run twice and verify counts stay constant.
-
 from __future__ import annotations
 import csv
 from pathlib import Path
 from typing import Iterable, Mapping, TYPE_CHECKING
+from itertools import islice
 from datetime import date
 from decimal import Decimal, InvalidOperation
 
@@ -19,6 +13,11 @@ if TYPE_CHECKING:
 def read_forecasts(source: Path) -> Iterable[Mapping[str, object]]:
     """Read the fixture CSV or scored Parquet into named forecast records while preserving
     text IDs."""
+    if source.is_dir() or source.suffix.lower() == ".parquet":
+        import pyarrow.dataset as ds
+        for batch in ds.dataset(source, format="parquet", partitioning="hive").to_batches(batch_size=4096):
+            yield from batch.to_pylist()
+        return
     with source.open(mode="r", encoding="utf-8", newline="") as file:
         for row in csv.DictReader(file):
             yield row
@@ -71,11 +70,31 @@ def upsert_forecasts(connection: Connection, records: Iterable[Mapping[str, obje
     processed = 0
     with connection.transaction():
         with connection.cursor() as cursor:
-            for record in records:
-                cursor.execute(query, validate_forecast(record))
-                processed += 1
+            cleaned = (validate_forecast(record) for record in records)
+            while batch := list(islice(cleaned, 4096)):
+                cursor.executemany(query, batch)
+                processed += len(batch)
 
     return processed
+
+
+def upsert_history(connection, records):
+    """Import signed weekly totals from preparation, atomically and in bounded batches."""
+    records = iter(records)
+    count = 0
+    with connection.transaction(), connection.cursor() as cursor:
+        while batch := list(islice(records, 4096)):
+            for row in batch:
+                if not Decimal(str(row["weekly_units"])).is_finite():
+                    raise ValueError("Weekly actual must be finite")
+            cursor.executemany("""
+                INSERT INTO weekly_actuals (retailer,store_id,item_id,week_start,weekly_units) VALUES
+                    (%(retailer)s,%(store_id)s,%(item_id)s,%(week_start)s,%(weekly_units)s)
+                ON CONFLICT (retailer,store_id,item_id,week_start)
+                DO UPDATE SET weekly_units = EXCLUDED.weekly_units
+            """, batch)
+            count += len(batch)
+    return count
 
 
 def main() -> None:
@@ -86,6 +105,7 @@ def main() -> None:
 
     parser = argparse.ArgumentParser(description="Load a forecast CSV into PostgreSQL")
     parser.add_argument("source", type=Path, help="Path to the forecast CSV")
+    parser.add_argument("--history", action="store_true", help="Import observed weekly totals")
     args = parser.parse_args()
 
     import psycopg
@@ -96,9 +116,10 @@ def main() -> None:
         user=os.getenv("POSTGRES_USER", "retail"),
         password=os.environ["POSTGRES_PASSWORD"],
     ) as connection:
-        processed = upsert_forecasts(connection, read_forecasts(args.source))
+        load = upsert_history if args.history else upsert_forecasts
+        processed = load(connection, read_forecasts(args.source))
 
-    print(f"Processed {processed} forecast row(s).")
+    print(f"Processed {processed} row(s).")
 
 
 if __name__ == "__main__":

@@ -1,11 +1,6 @@
 # Retail Forecasting Project
 
-Owner: Naitik maintains setup instructions with Pradyumna (data) and Sai (models).
-.
-
-Use the [group project acceptance criteria](docs/group_requirements.md) for evidence, reviews and individual contribution records. Check the [architecture diagram](docs/architecture.md) for the planned integration.
-
-Start with [File ownership and first tasks](FILE_OWNERS.md). Python starter functions have typed signatures and docstrings describing their intended behavior. Implement their bodies where they raise `NotImplementedError`. The planned test functions are marked as skipped until their owners add assertions. The weekly preparation pipeline and its smoke test are runnable now.
+Start the local dashboard, import forecasts, and run the inventory comparison using the [deployment guide](docs/deployment.md). The [planner walkthrough](docs/planner_guide.md) uses the bundled fixture. See the [team responsibilities](FILE_OWNERS.md) and [acceptance criteria](docs/group_requirements.md) for handoffs.
 
 The first project stage converts both retailers' daily data into weekly sales by store and item. Run the following commands from this directory with Docker Desktop running.
 

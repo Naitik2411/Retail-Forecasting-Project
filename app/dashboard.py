@@ -1,15 +1,14 @@
-# Owner: Naitik
-# Status: starter file; implementation pending.
-# Build the planner interface.
-# Input: Published PostgreSQL forecasts, history, simulated inventory and saved planner orders.
-# Output: A deployed view allowing selection by retailer, store, item and target week.
-# TODO: Show forecast, model version, original suggestion and approved quantity. Preserve the planner’s edit on refresh. Handle empty data and visibly label simulated inventory.
-
 from __future__ import annotations
 
 from decimal import Decimal
 from typing import Mapping, Sequence, TYPE_CHECKING
-from replenishment import suggest_order
+from pathlib import Path
+import json
+
+if __package__:
+    from .replenishment import order_increment, suggest_order
+else:
+    from replenishment import order_increment, suggest_order
 
 if TYPE_CHECKING:
     from psycopg import Connection
@@ -44,9 +43,26 @@ def load_planner_view(
     connection: Connection,
     forecast_key: Mapping[str, object],
 ) -> Mapping[str, object]:
-    """Fetch the exact forecast, history, simulated inventory, suggested order and saved
-    edit using the six-field forecast key."""
-    raise NotImplementedError("load_planner_view is a project starter.")
+    """Load the selected run, saved quantities and up to eight completed history weeks."""
+    from psycopg.rows import dict_row
+    with connection.cursor(row_factory=dict_row) as cursor:
+        cursor.execute("""
+            SELECT f.*, o.suggested_units, o.approved_units
+              FROM forecasts f LEFT JOIN planner_orders o
+              USING (retailer,store_id,item_id,target_week,method,run_id)
+             WHERE (f.retailer,f.store_id,f.item_id,f.target_week,f.method,f.run_id)
+                 = (%(retailer)s,%(store_id)s,%(item_id)s,%(target_week)s,%(method)s,%(run_id)s)
+        """, forecast_key)
+        forecast = cursor.fetchone()
+        if forecast is None:
+            raise LookupError("The selected forecast is no longer available.")
+        cursor.execute("""
+            SELECT week_start,weekly_units FROM weekly_actuals
+             WHERE (retailer,store_id,item_id) = (%(retailer)s,%(store_id)s,%(item_id)s)
+               AND week_start + 6 <= %(forecast_origin)s
+             ORDER BY week_start DESC LIMIT 8
+        """, forecast)
+        return {"forecast": forecast, "history": list(reversed(cursor.fetchall()))}
 
 
 def save_planner_decision(
@@ -122,49 +138,51 @@ def main() -> None:
             st.info("No forecasts found for this retailer, store, and item.")
             return
 
-        latest = rows[0]
-        order = suggest_order(
-            predicted_units=Decimal(str(latest["predicted_units"])),
-            on_hand=Decimal(on_hand),
-            incoming_receipts=Decimal(incoming),
-            lead_time_days=2,
-            review_period_days=7,
-            order_increment=Decimal("1"),
-        )
-        st.session_state["selection"] = {
-            "rows": rows,
-            "order": latest["suggested_units"] if latest["suggested_units"] is not None else order,
-            "key": {
-                **series,
-                "target_week": latest["target_week"],
-                "method": latest["method"],
-                "run_id": latest["run_id"],
-            },
-        }
-        st.session_state["approval_input"] = int(latest["approved_units"] if latest["approved_units"] is not None else order)
+        st.session_state["selection"] = (series, rows, on_hand, incoming)
+        st.session_state.pop("forecast_choice", None)
 
-    selection = st.session_state.get("selection")
-    if selection is None:
+    if "selection" not in st.session_state:
         return
-
-    key = selection["key"]
-    st.dataframe(selection["rows"], hide_index=True)
-    st.metric("Suggested order", f"{selection['order']} units")
-    st.caption(
-        f"Approving {key['item_id']} at {key['store_id']} for {key['target_week']} "
-        f"(run {key['run_id']}). This demo assumes a two-day delivery time and whole-unit orders."
-    )
-
+    series, rows, on_hand, incoming = st.session_state["selection"]
+    index = st.selectbox("Target week, method and run", range(len(rows)),
+                         format_func=lambda i: f"{rows[i]['target_week']} | {rows[i]['method']} | {rows[i]['run_id']}",
+                         key="forecast_choice")
+    key = {**series, **{field: rows[index][field] for field in ("target_week", "method", "run_id")}}
+    with psycopg.connect(**db_settings) as connection:
+        view = load_planner_view(connection, key)
+    forecast = view["forecast"]
+    config = json.loads((Path(__file__).resolve().parents[1] / "config/inventory.json").read_text())
+    increment = order_increment(config, series["retailer"], series["item_id"])
+    order = forecast["suggested_units"]
+    if order is None:
+        order = suggest_order(Decimal(str(forecast["predicted_units"])), Decimal(str(on_hand)),
+                              Decimal(str(incoming)), lead_time_days=config["lead_time_days"],
+                              review_period_days=config["review_period_days"], order_increment=increment)
+    state_key = (tuple(key.values()), on_hand, incoming)
+    if st.session_state.get("approval_for") != state_key or submitted:
+        saved = forecast["approved_units"]
+        st.session_state["approval_input"] = float(order if saved is None else saved)
+        st.session_state["approval_for"] = state_key
+    st.dataframe([forecast], hide_index=True)
+    st.metric("Suggested order", f"{order} units")
+    st.caption(f"Order increment {increment}. Simulated lead time {config['lead_time_days']} days.")
+    if view["history"]:
+        st.dataframe(view["history"], hide_index=True)
+    else:
+        st.info("No completed sales history has been loaded for this forecast cutoff.")
     with st.form("planner_approval"):
         approved = st.number_input(
-            "Units to approve", min_value=0, step=1, key="approval_input"
+            "Units to approve", min_value=0.0, step=float(increment), key="approval_input"
         )
         save_clicked = st.form_submit_button("Save decision")
 
     if save_clicked:
+        if Decimal(str(approved)) % increment:
+            st.error(f"Enter a multiple of {increment} units.")
+            return
         with psycopg.connect(**db_settings) as connection:
             save_planner_decision(
-                connection, key, suggested_units=selection["order"], approved_units=Decimal(approved)
+                connection, key, suggested_units=order, approved_units=Decimal(str(approved))
             )
         st.success(f"Saved the decision: {approved} units approved.")
 
