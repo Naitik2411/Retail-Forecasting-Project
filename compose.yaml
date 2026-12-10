@@ -1,40 +1,69 @@
-# Owner: Naitik. Coordinate the prepare service with Pradyumna.
-# TODO: Add database, Kafka, dashboard, scheduler integration and persistent volumes.
+x-database: &database
+  PGHOST: db
+  POSTGRES_USER: retail
+  POSTGRES_DB: retail_forecasting
+
 services:
   prepare:
     image: apache/spark:3.5.3-python3
     working_dir: /project
+    environment:
+      PYTHONPATH: /project
     volumes:
       - .:/project
     entrypoint: ["/opt/spark/bin/spark-submit", "--master", "local[2]", "--conf", "spark.sql.shuffle.partitions=16"]
   db:
     image: postgres:16
     env_file: .env
-    environment: 
-      POSTGRES_USER: retail
-      POSTGRES_DB: retail_forecasting
+    environment: *database
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "retail", "-d", "retail_forecasting"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+  schema:
+    image: postgres:16
+    depends_on:
+      db: {condition: service_healthy}
+    env_file: .env
+    environment: *database
+    volumes:
+      - ./db/schema.sql:/schema.sql:ro
+    entrypoint: ["/bin/sh", "-ec"]
+    command: ['PGPASSWORD="$$POSTGRES_PASSWORD" psql -v ON_ERROR_STOP=1 -1 -U retail -d retail_forecasting -f /schema.sql']
   loader:
     build: .
+    profiles: ["tools"]
+    depends_on:
+      schema: {condition: service_completed_successfully}
     env_file: .env
-    environment:
-      PGHOST: db
-      POSTGRES_USER: retail
-      POSTGRES_DB: retail_forecasting
+    environment: *database
     volumes:
       - ./tests/fixtures:/project/tests/fixtures:ro
+      - ./data:/project/data:ro
     command: ["python", "-m", "app.load_forecasts", "tests/fixtures/forecasts.csv"]
   dashboard:
     build: .
+    depends_on:
+      schema: {condition: service_completed_successfully}
     env_file: .env
-    environment:
-      PGHOST: db
-      POSTGRES_USER: retail
-      POSTGRES_DB: retail_forecasting
+    environment: *database
     ports:
       - "127.0.0.1:8501:8501"
     command: ["streamlit", "run", "app/dashboard.py", "--server.address=0.0.0.0", "--server.port=8501"]
+  scheduler:
+    profiles: ["schedule"]
+    build: {context: ., target: scheduler}
+    depends_on:
+      schema: {condition: service_completed_successfully}
+    env_file: .env
+    environment: *database
+    volumes:
+      - ./data:/project/data:ro
+      - ./models:/project/models:ro
+    restart: unless-stopped
 volumes:
   postgres_data:

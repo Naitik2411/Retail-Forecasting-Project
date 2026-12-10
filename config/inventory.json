@@ -1,6 +1,8 @@
 {
-  "_owner": "Naitik",
-  "_todo": "Specify initial stock, receipts and unit rounding per item, then rerun both policies with a second initial stock.",
   "lead_time_days": 2,
-  "review_period_days": 7
+  "review_period_days": 7,
+  "initial_stocks": [12, 24],
+  "incoming_receipts": 0,
+  "default_increment": 1,
+  "item_increments": {}
 }

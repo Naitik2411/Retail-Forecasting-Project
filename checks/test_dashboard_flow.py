@@ -73,3 +73,60 @@ def test_planner_edit_survives_restart(database, monkeypatch):
     reopened.button[0].click().run()
     assert reopened.metric[0].value == "24 units"
     assert reopened.number_input(key="approval_input").value == 19
+def test_choose_week_and_show_only_completed_history(database, monkeypatch):
+    from app.load_forecasts import upsert_history
+    monkeypatch.syspath_prepend(str(ROOT / "app"))
+    first = next(read_forecasts(FIXTURE))
+    newer = dict(first, target_week="2020-01-20", forecast_origin="2020-01-19", predicted_units="70")
+    upsert_forecasts(database, [first, newer])
+    history = [dict(first, week_start=w, weekly_units=q) for w,q in
+               [("2020-01-06", "10.5"), ("2020-01-13", "35")]]
+    for _ in range(2):
+        assert upsert_history(database, history) == 2
+    app = open_demo()
+    assert len(app.dataframe[1].value) == 2
+    app.selectbox[0].set_value(1).run()
+    assert not app.exception
+    assert len(app.dataframe[1].value) == 1
+    assert Decimal(str(app.dataframe[1].value["weekly_units"].iloc[0])) == Decimal("10.5")
+    assert app.metric[0].value == "24 units"
+def test_schedule_publication_retries(database, monkeypatch, tmp_path):
+    """Exercise the Spark-to-Postgres boundary with a deterministic stand-in scorer."""
+    from datetime import date
+    from types import SimpleNamespace
+    from pyspark.sql import SparkSession, functions as F
+    from app.weekly_job import publish_week
+    from modeling import score_week as scoring
+    spark = SparkSession.builder.master("local[1]").appName("publication-test").getOrCreate()
+    try:
+        target, cutoff = date(2020, 1, 13), date(2020, 1, 12)
+        features = spark.createDataFrame([("walmart","CA_1","DEMO_ITEM",target,cutoff,7.0,35.5)],
+            "retailer string, store_id string, item_id string, week_start date, forecast_origin date, Lag1 double, weekly_units double")
+        source = SimpleNamespace(read=SimpleNamespace(parquet=lambda path: features))
+        def scorer(frame, model_dir, *, target_week, forecast_origin, run_id):
+            assert "weekly_units" not in frame.columns
+            return frame.select("retailer","store_id","item_id", F.col("week_start").alias("target_week"),
+                                "forecast_origin", F.lit("fixture").alias("method"), F.lit(run_id).alias("run_id"),
+                                F.col("Lag1").alias("predicted_units"))
+        def duplicate(*args, **kwargs):
+            scored = scorer(*args, **kwargs)
+            return scored.unionByName(scored)
+        monkeypatch.setattr(scoring, "score_week", duplicate)
+        args = (database, source, "walmart", target, "fixture-release", tmp_path, tmp_path)
+        with pytest.raises(ValueError, match="one prediction"):
+            publish_week(*args)
+        assert database.execute("SELECT count(*) FROM forecasts").fetchone()[0] == 0
+        monkeypatch.setattr(scoring, "score_week", scorer)
+        assert publish_week(*args) == 1
+        assert publish_week(*args) == 0
+        assert database.execute("SELECT forecast_count FROM weekly_publications").fetchall() == [(1,)]
+    finally:
+        spark.stop()
+
+
+def test_parquet_loader(tmp_path):
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+    row = next(read_forecasts(FIXTURE))
+    pq.write_table(pa.Table.from_pylist([row]), tmp_path / "part-0001.parquet")
+    assert list(read_forecasts(tmp_path)) == [row]

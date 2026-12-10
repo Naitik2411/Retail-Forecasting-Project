@@ -1,13 +1,7 @@
-# Planner guide and usability check
+# Planner walkthrough
 
-Owner: Naitik. Draft walkthrough for the planned interface. Update labels, URL and screenshots after deployment and have a teammate follow the guide unassisted.
-
-1. Open the deployed dashboard using the URL in the deployment notes. Select retailer, store, item and target week.
-2. Read the predicted units, forecast cutoff and model version. Check how the previous weeks compare. Recorded sales may understate demand when inventory was unavailable.
-3. Review projected stock and the suggested order. Starting stock, receipts and lead time are simulation assumptions. Confirm the ordering unit, particularly for Favorita items sold in fractional quantities.
-4. Approve or adjust the quantity and save. Refresh and verify that the original suggestion and the approved value are both visible.
-5. Once the historical replay week closes, compare the forecast against observed sales. For an empty selection or a stale forecast, check the latest successful run before approving an order.
-
-## Record the real walkthrough
-
-Tester, date, run ID, selected item/week, intended task, outcome, confusing step, fix and retest outcome. Include an empty-data case and a saved override after restart. Add screenshots only from the working application.
+1. Open [the local planner](http://127.0.0.1:8501). For the fixture, enter `walmart`, `CA_1`, and `DEMO_ITEM`. Start with 12 simulated units and zero incoming receipts.
+2. Click **Show forecasts**. Choose a target week, method and run. Check the forecast, origin and run ID against the scored file. With the fixture, the January 13 forecast is 35.5 units and the suggestion is 24. Historical sales appear when a history file has been loaded.
+3. Enter 19 units and click **Save decision**. Reopen the same forecast. The suggestion should remain 24 and the saved approval should be 19. Another run for the same product has its own decision.
+4. Look up an unknown item and verify the empty result. Then repeat the lookup with one real forecast from Sai and compare the displayed value with his file.
+5. For the independent walkthrough, record the tester, run ID, forecast key, expected and observed quantities, restart result, and any confusing step in the meeting log. Only the teammate who operates the planner can supply this evidence.
