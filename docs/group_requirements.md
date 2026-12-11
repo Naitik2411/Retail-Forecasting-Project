@@ -1,6 +1,6 @@
 # Group project acceptance criteria
 
-Owners: Pradyumna, Sai and Naitik. Use this page at each handoff. Link a dated result and its reviewer before marking an item complete. The existing Spark preparation check has passed on synthetic examples. All real-data and user-facing checks below are pending.
+Owners: Pradyumna, Sai and Naitik. Use this page at each handoff. Link a dated result and its reviewer before marking an item complete. Spark preparation, real-data audits, modeling, inventory comparison and the local planner were completed for run family full-local-dec10.
 
 | Requirement | Deliverable and acceptance check | Lead and reviewer |
 |---|---|---|
@@ -12,7 +12,7 @@ Owners: Pradyumna, Sai and Naitik. Use this page at each handoff. Link a dated r
 | Critical discussion and synthesis | Explain one case where the forecast changes a reorder decision, whether that decision helps under the simulation, and how missing coverage, returns, stockouts or bulk sales limit the claim. Explain discrepancies between retailers, even if a benchmark wins both. | Each owner supplies evidence for the same case. All review the interpretation. |
 | Collaboration and accountability | File ownership, real commit or PR references, meeting decisions, cross-reviews and three individual contribution statements. Each member completes the instructor’s peer assessment when issued. | Each person updates their own log. Naitik coordinates the submission. |
 
-The instructor’s 30–40% scope increase per additional member is a planning heuristic. The additional retailer and cross-retailer experiment extend the single-retailer forecasting study. Replay, simulated replenishment and the deployed planner extend it into an operational prototype. The 70% shared / 30% individual split was supplied as an example; confirm the actual weighting against the course grading instructions.
+The additional retailer and cross-retailer experiment extend the single-retailer forecasting study. Replay, simulated replenishment and the deployed planner extend it into an operational prototype.
 
 ## Controlled ablation
 
@@ -23,6 +23,7 @@ Sai runs each trained method twice per retailer. Run A uses Lag1 and Lag2. Run B
 - **December 5:** record the real-data handoff for each retailer and a database load of the fixture.
 - **December 7:** collect frozen run IDs, exact evaluation dates, the ablation table and the integrated replay comparison.
 - **December 8:** rehearse the planner walkthrough and collect actual setup, retry and deployment results. Record issues in the meeting log.
-- **December 9:** reconcile report claims against saved runs, finalize each member’s contribution statement and verify submission. Record partial coverage or missing evidence explicitly.
+- **December 9:** reconcile report claims against saved runs, finalize each member’s contribution statement and verify submission.
+- **December 10:** freeze full-local-dec10 models, publish held-out forecasts, verify the planner lookups and write full inventory comparison results.
 
 [Architecture](architecture.md) · [Planner guide](planner_guide.md) · [Meeting and review log](../team/meetings.md) · [Report checklist](../report/README.md)

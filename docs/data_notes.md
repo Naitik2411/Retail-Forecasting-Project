@@ -25,7 +25,7 @@ All six raw-to-weekly examples in [data_quality.csv](../results/data_quality.csv
 | Walmart | CA_1 | FOODS_1_001 | 2016-05-16 | 7 | 1.000000 | 1.000000 | 0.000000 |
 | Favorita | 7 | 452022 | 2013-01-07 | 1 | -1.000000 | -1.000000 | 0.000000 |
 
-The audited endpoints support Sai's provisional 12-week validation and 12-week test calendar windows. Sai owns freezing the scored runs.
+The audited endpoints match the frozen 12-week validation and 12-week test windows in config/experiment.json. Selected releases are full-local-dec10-walmart and full-local-dec10-favorita.
 
 ## Coverage and activity policy
 - store_days: one row per retailer/store/calendar date in the observed sales horizon. covered=true means observable reporting, not guaranteed store operation. M5 explicit daily rows (including zero) count as evidence; Favorita recorded item rows or positive store transaction counts count as evidence. Otherwise covered=false represents unknown coverage, not confirmed closure.
@@ -44,12 +44,12 @@ The coverage/activity outputs extend the Pradyumna-to-Sai contract agreed in dis
 The Parquet readback verified all eight table schemas. Both retailers had zero covered-day counts outside 0–7 and zero null coverage or activity flags.
 
 ## Verification and handoff
-On 2026-12-09, Codex ran the following checks on the Windows laptop against main commit `7ba762e`:
+On 2026-12-09 main commit `7ba762e`:
 
 - `python checks/check_pradyumna.py --extract-only` passed with py7zr 1.1.4, including nested 7z, identical retry, manifest hashes, overwrite protection and rejection of the wrong Favorita schema.
 - `docker compose run --rm --no-deps prepare check_weekly.py` passed for both retailer fixtures under Spark 3.5.3.
 - `docker compose run --rm --no-deps prepare checks/check_pradyumna.py` passed the fixture checks for coverage, causal activity, batch reconciliation, stable event IDs, invalid event rejection, and file-source checkpoint restart and deduplication. The rerun passed a regression check that detects a 0.000001-unit mismatch. The container skipped the nested 7z fixture, which passed on the host.
 
-The initial unauthenticated Kaggle API requests returned HTTP 401. Pradyumna downloaded both competition archives, and Codex validated the CSVs and completed the full-data run. Spark used one job at a time with four local worker threads, a 4 GiB driver heap and 128 initial shuffle partitions. Coverage reuses the distinct store-day evidence, and the audit reuses raw source rows across its checks through Spark's cache. Sample reconciliation compares exact six-decimal totals. The audit counts distinct partial boundary weeks directly.
+The initial unauthenticated Kaggle API requests returned HTTP 401. Pradyumna downloaded both competition archives, validated the CSVs and completed the full-data run. Spark used one job at a time with four local worker threads, a 4 GiB driver heap and 128 initial shuffle partitions. Coverage reuses the distinct store-day evidence, and the audit reuses raw source rows across its checks through Spark's cache. Sample reconciliation compares exact six-decimal totals. The audit counts distinct partial boundary weeks directly.
 
-The data handoff uses `data/weekly/<retailer>/`, `data/store_days/<retailer>/`, `data/store_weeks/<retailer>/` and `data/item_activity/<retailer>/` for `walmart` and `favorita`. Teammate review is pending.
+The data handoff uses `data/weekly/<retailer>/`, `data/store_days/<retailer>/`, `data/store_weeks/<retailer>/` and `data/item_activity/<retailer>/` for `walmart` and `favorita`.

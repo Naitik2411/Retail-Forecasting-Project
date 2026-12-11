@@ -1,6 +1,6 @@
 # Bounded historical replay — Pradyumna
 
-The local demonstration replays historical sales. Select a store-week in the final 12 observed calendar weeks. The script verifies the selected store-week has batch rows. Use a frozen scored week when Sai has supplied one.
+The local demonstration replays historical sales. Select a store-week in the final 12 observed calendar weeks. The script verifies the selected store-week has batch rows. The verified case below is the same Walmart week used in the frozen held-out planner check.
 
 ## Kafka setup
 Naitik's existing compose.yaml remains unchanged. Use the optional streaming overlay from the repository root:
@@ -8,12 +8,12 @@ Naitik's existing compose.yaml remains unchanged. Use the optional streaming ove
     docker compose -f compose.yaml -f streaming/compose.kafka.yaml up -d --wait kafka
     docker compose -f compose.yaml -f streaming/compose.kafka.yaml exec kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists --topic sales.daily --partitions 1 --replication-factor 1
 
-If the shared team Compose later defines its own Kafka broker, coordinate which service/listener to use; don't run conflicting brokers. No Kafka Python dependency is needed: the producer uses the Spark connector's Java Kafka client. Spark 3.5.3 needs the matching Scala 2.12 connector; the initial Maven package download needs network access.
+Do not run conflicting Kafka brokers on the same host. No Kafka Python dependency is needed: the producer uses the Spark connector's Java Kafka client. Spark 3.5.3 needs the matching Scala 2.12 connector; the initial Maven package download needs network access.
 
 On Docker Desktop, KRaft initialization failed with `AccessDeniedException` when the volume used `/tmp/kraft-combined-logs`. The overlay now mounts the same named volume at the Kafka image's app-owned `/var/lib/kafka/data` path. The broker then started healthy and created `sales.daily` with one partition.
 
 ## Run
-The verification case used Walmart store `CA_1` and Monday `2016-05-16`, the last audited week and part of Sai's provisional held-out interval starting `2016-02-29`. Forecast-run linkage is pending because the checkout had no scored artifact.
+The verification case used Walmart store `CA_1` and Monday `2016-05-16`, the last audited week and a held-out test week for run `full-local-dec10-walmart` (planner forecast 7.7479069183760805).
 
     docker compose -f compose.yaml -f streaming/compose.kafka.yaml run --rm --no-deps prepare --driver-memory 2g --packages org.apache.spark:spark-sql-kafka-0-10_2.12:3.5.3 --conf spark.jars.ivy=/tmp/retail-ivy streaming/run_replay.py walmart CA_1 2016-05-16
 

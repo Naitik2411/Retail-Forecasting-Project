@@ -1,6 +1,6 @@
 # Retail Forecasting Project
 
-## Start here — TA submission
+## Start here - TA submission
 
 For the actual dashboard with both trained models and all saved test forecasts, follow [Run the saved dashboard](docs/run_saved_dashboard.md). No training or competition download is required for this route. For a Python-only demonstration, run python scripts/codebench_demo.py.
 

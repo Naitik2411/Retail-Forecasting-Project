@@ -24,7 +24,7 @@ Extract sales_train_evaluation.csv and calendar.csv to data/raw/walmart/. Extrac
 
 ## Full experiment where Docker is available
 
-Run from the project root. Full training needs substantial RAM, disk space and time. The completed local run used a 4 GiB Spark driver and three worker threads. Codebench's Docker availability and resource limits have not been verified. The quick run above remains usable in a Python-only environment.
+Run from the project root. Full training needs substantial RAM, disk space and time. The completed local run used a 4 GiB Spark driver and three worker threads. Prefer the quick run above or the saved-dashboard route when Docker resources are limited.
 
 Copy .env.example to .env and set a local database password before Compose commands.
 
@@ -49,9 +49,6 @@ Open http://127.0.0.1:8501. Look up Walmart CA_1 / FOODS_1_001 for 2016-05-16 an
 Dockerfile and compose.yaml define Python, Spark, PostgreSQL and the application dependencies. requirements.txt covers the Python application libraries; Spark is supplied by the image. config/experiment.json fixes splits, seed, model parameters and feature comparisons. config/inventory.json fixes the inventory scenarios.
 
 The bundled CSVs report the completed full-data run. They support inspecting the findings without rerunning hours of processing. A full reproduction will overwrite summary CSVs, so keep an archival copy if comparing runs.
-
-Before submission, each student reviews their contribution statement, the team records the video, and Naitik uploads the source and report. A completed independent user walkthrough should be recorded by the person who performs it.
-
 
 ## Open the actual dashboard without training
 

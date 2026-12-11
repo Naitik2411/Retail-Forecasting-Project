@@ -5,8 +5,14 @@ Owner: rotate the note-taker between Pradyumna, Sai and Naitik. Add entries only
 | Date and participants | Decision or handoff | Evidence (commit, PR, run or file) | Reviewer and verification | Action, owner and due date |
 |---|---|---|---|---|
 
-For handoffs, record what the receiving teammate independently checked and any discrepancy. Use actual Git commit hashes or PR links when available. Include links to results or reviews for analysis, testing and documentation contributions as well.
-
 ## End-to-end case for the shared report
 
-Once the team has real results, record one retailer/store/item/week, batch total, model and forecast run ID, forecast, actual, absolute error, replay total, suggested order, planner edit and verified saved value. Record who checked each stage and how the team resolved disagreements.
+| Field | Walmart | Favorita |
+|---|---|---|
+| Key | CA_1 / FOODS_1_001 / 2016-05-16 | 1 / 1000866 / 2017-08-07 |
+| Model / run | ridge / full-local-dec10-walmart | ridge / full-local-dec10-favorita |
+| Forecast | 7.7479069183760805 | 4.27447396592979 |
+| Actual | 1.0 | 1.0 |
+| Prior weeks shown | 8 | 8 |
+| Replay (Walmart week) | 3,049 keys, 33,134.000000 units, both attempts passed | — |
+| Evidence | results/planner_verification.csv, results/replay_check.csv, results/inventory_comparison.csv | same |

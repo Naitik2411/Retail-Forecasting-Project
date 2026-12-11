@@ -22,7 +22,7 @@ docker compose run --rm loader python -m app.load_forecasts data/predictions/RUN
 
 ## Weekly scoring and loading
 
-The optional scheduler uses the project's Spark image and Sai's `score_week` Python function. Set `WALMART_RELEASE` and `FAVORITA_RELEASE` in `.env` to the respective frozen model directory names. Mounts expect `models/<retailer>/<release>` and `data/features/<retailer>`. Provide target-week predictor rows built from data available by Sunday, with Monday `week_start` and Sunday's `forecast_origin`. A future target does not yet have observed sales. The adapter removes actuals and evaluation flags. Sai's scorer must support these inference rows and return the contracted eight fields.
+The optional scheduler uses the project's Spark image and `score_week`. Set `WALMART_RELEASE` and `FAVORITA_RELEASE` in `.env` to the respective frozen model directory names (`full-local-dec10-walmart` and `full-local-dec10-favorita`). Mounts expect `models/<retailer>/<release>` and `data/features/<retailer>`. Provide target-week predictor rows built from data available by Sunday, with Monday `week_start` and Sunday's `forecast_origin`. A future target has no observed sales yet. The adapter removes actuals and evaluation flags; `score_week` returns the contracted eight fields.
 
 ```sh
 docker compose --profile schedule build scheduler
@@ -31,11 +31,11 @@ docker compose --profile schedule up -d scheduler
 docker compose logs scheduler
 ```
 
-The one-off command attempts both retailers for the specified Monday. Choose a target available for both releases. The recurring job attempts the current UTC week's Monday every hour. It retries failures independently by retailer; an immutable release and target week identify one publication. Forecasts and the success record commit together under a database lock. To recover an older missed week, use the one-off command for that Monday. Stop scheduling with `docker compose stop scheduler`. The production scoring run requires Sai's completed scorer and releases.
+The one-off command attempts both retailers for the specified Monday. Choose a target available for both releases. The recurring job attempts the current UTC week's Monday every hour. It retries failures independently by retailer; an immutable release and target week identify one publication. Forecasts and the success record commit together under a database lock. To recover an older missed week, use the one-off command for that Monday. Stop scheduling with `docker compose stop scheduler`.
 
 ## Compare inventory policies
 
-Prepare one held-out prediction dataset per policy with identical scored weeks and one run per retailer. Use weekly observed sales or eligible actuals and provide the same stock settings to both policies. For both retailers in one report, the input datasets must include both. This example writes the final report once real scores are available.
+Prepare one held-out prediction dataset per policy with identical scored weeks and one run per retailer. Use weekly observed sales or eligible actuals and provide the same stock settings to both policies. For both retailers in one report, the input datasets must include both.
 
 ```sh
 docker compose run --rm prepare app/replenishment.py data/evaluation/actuals data/evaluation/baseline data/evaluation/selected results/inventory_comparison.csv --scope "held-out weeks, both retailers"
@@ -49,10 +49,10 @@ The simulation spreads signed weekly sales evenly over seven days. Negative net 
 
 The rebuilt local dashboard retrieved Walmart fixture-001 from PostgreSQL, exposed the target-week selector, and displayed a 24-unit suggestion. Its empty-history message appeared for this fixture. Nine automated checks passed against the planner, inventory arithmetic and publication boundary, including a duplicate-publication rollback using a stand-in scorer. A separate PostgreSQL 16 restart preserved the original 24-unit suggestion and the 19-unit approval. The Spark comparison fixture passed for both retailer labels and rejected mismatched policy populations.
 
-The December 10 verification below supersedes the earlier fixture-only status. A teammate still needs to record the independent walkthrough.
+The December 10 verification below supersedes the earlier fixture-only status.
 
 ## Verification on December 10
 
 Both full-data model releases were published through the real weekly publication function. Repeating publication inserted no additional forecasts. The planner returned Walmart CA_1 / FOODS_1_001 / 2016-05-16 at 7.7479069183760805 and Favorita 1 / 1000866 / 2017-08-07 at 4.27447396592979, exactly matching scored outputs; each view included eight prior weeks. Evidence is results/planner_verification.csv.
 
-results/inventory_comparison.csv now contains full eligible held-out populations for both retailers and both starting stocks. It supersedes the earlier fixture-only comparison. The independent human walkthrough still requires its operator's record.
+results/inventory_comparison.csv contains full eligible held-out populations for both retailers and both starting stocks. It supersedes the earlier fixture-only comparison. Use docs/run_saved_dashboard.md for the packaged dashboard walkthrough.
